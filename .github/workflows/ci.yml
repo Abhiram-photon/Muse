@@ -28,13 +28,9 @@ jobs:
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
         with:
-          # Deliberately unpinned for now: solc is pinned (0.8.39 in
-          # contracts/foundry.toml), but no Foundry release tag has been
-          # verified against this tree, and inventing one (or a dated
-          # nightly) risks a broken pipeline. Pin to a verified stable
-          # release or dated nightly once one is confirmed; until then
-          # CI tracks nightly and a toolchain break shows up here first.
-          version: nightly
+          # Pin the stable Foundry release used for target verification;
+          # solc remains pinned separately at 0.8.39 in foundry.toml.
+          version: v1.11.0
       - name: Show versions
         run: forge --version && cast --version && anvil --version
       - name: Install forge-std (vendored locally, gitignored)
