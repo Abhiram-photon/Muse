@@ -459,7 +459,7 @@ compensate with keyboard shortcuts, ARIA live regions, a search box
 but a canvas graph will never be as accessible as a list, and we do not
 pretend otherwise. Text rendering, hulls for Sybil clusters, and
 zoom/pan transforms are hand-rolled. Frame rate at 1,000 nodes is
-**unverified** — no browser FPS harness was available; the build is
+**unverified** — the browser smoke run did not measure FPS; the build is
 263 kB JS / 85 kB gzip + 15 kB worker chunk
 ([BENCHMARKS.md](BENCHMARKS.md)).
 
@@ -703,10 +703,10 @@ Stage 2 vectors (fund-locking, idempotency, session keys, HITL, timeline
 replay). "Test evidence" names the regression tests that pin each
 defense. The final local execution-only verification in
 [SECURITY_AUDIT.md](SECURITY_AUDIT.md) is contracts 70/70 (temporary Forge
-1.7.1/solc 0.8.39), gateway vitest 84/84, graph-engine pytest 79/79, and
-dashboard vitest 55/55; target-runtime CI was not run. The broader audit
-findings (SEC-01…SEC-27) are not repeated here; this table covers the attack
-scenarios and Stage 2 surfaces specifically.
+1.7.1/solc 0.8.39), gateway vitest 85/85, graph-engine pytest 79/79, and
+dashboard vitest 55/55 (289 total); GitHub Actions/Slither and Docker/Compose
+were not run. The broader audit findings (SEC-01…SEC-29) are not repeated
+here; this table covers the attack scenarios and Stage 2 surfaces specifically.
 
 | # | Attack / vector | Defense (layer · file · mechanism) | Test evidence | Residual |
 |---|---|---|---|---|
@@ -730,7 +730,7 @@ query is parameterized with sanitized FTS5 MATCH construction, ingest /
 guardrail / recompute / remediation endpoints are admin-token
 authenticated (forging `verified` seeds or poisoning velocity requires
 the token), production mode refuses default dev tokens and fail-open,
-and all published ports bind loopback. Evidence: SEC-01…SEC-27 in
+and all published ports bind loopback. Evidence: SEC-01…SEC-29 in
 [SECURITY_AUDIT.md](SECURITY_AUDIT.md), including the historical Slither
 0.11.6 run (37 results dispositioned in [SLITHER.md](SLITHER.md); not
 rerun in the final local pass) — with the audit's own caveat that static

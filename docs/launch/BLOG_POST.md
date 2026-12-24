@@ -248,8 +248,9 @@ The stack boots locally with `make up` (Docker Compose: Anvil on 8545,
 graph engine on 8000, gateway on 4021, dashboard on 5173) or `make dev`
 without Docker, with no API keys and no mainnet funds. Local execution-only
 verification on 2026-12-24: contracts 70/70 (temporary Forge 1.7.1/solc
-0.8.39), gateway Vitest 84/84, graph-engine pytest 79/79, dashboard Vitest
-55/55. Target-runtime CI and live-stack verification were not run.
+0.8.39), gateway Vitest 85/85, graph-engine pytest 79/79, dashboard Vitest
+55/55 (289 total). GitHub Actions/Slither and Docker/Compose were not run;
+a non-Docker live stack and browser/nginx smoke checks passed.
 
 Repo: [REPO_URL]
 Demo: [DEMO_URL] (3-minute script in `docs/DEMO_SCRIPT.md`)

@@ -442,25 +442,25 @@ make stress
 
 ## Testing
 
-Execution-only local verification on 2026-12-24: **288 test cases across
+Execution-only local verification on 2026-12-24: **289 test cases across
 four suites, all green** — **contracts 70/70** (including the invariant at
-64 runs × 2,048 calls), **gateway 84/84**, **graph-engine pytest 79/79**,
+64 runs × 2,048 calls), **gateway 85/85**, **graph-engine pytest 79/79**,
 and **dashboard 55/55**. Gateway and dashboard typecheck/build and production
-`npm audit --omit=dev` passed; graph Ruff, formatting, strict mypy, and
-`pip-audit` passed. The contract run used temporary Forge 1.7.1 with solc
-0.8.39, **not** Foundry v1.11.0. CI is configured for the project target
-runtimes and Slither on each push
-([.github/workflows/ci.yml](.github/workflows/ci.yml)), but that CI/target
-runtime run was not performed in this sandbox. No live-stack, Docker, or
-browser verification is claimed.
+`npm audit --omit=dev` passed on Node 24.24.0; graph Ruff, formatting, strict
+mypy, tests, and `pip-audit` passed on standalone CPython 3.12.16 (and also
+on Python 3.11.2). The contract run used temporary Forge 1.7.1 with solc
+0.8.39, **not** Foundry v1.11.0. GitHub Actions/Slither and Docker/Compose
+were not run. A non-Docker Anvil 1.7.1 stack, direct smoke script, headless
+Chromium, and standalone nginx 1.31.6 proxy/browser checks passed; these are
+not Docker/Compose or target-Foundry verification.
 
 ```bash
 make test                                        # every layer with the target toolchain
 cd contracts && forge test                       # target Foundry; local run used temporary Forge 1.7.1
 cd graph-engine && .venv/bin/python -m pytest -q # 79/79 locally
-cd gateway && npm test                           # 84/84 locally
+cd gateway && npm test                           # 85/85 locally
 cd dashboard && npm test                         # 55/55 locally
-./scripts/smoke.sh                               # live-stack check; not run here
+./scripts/smoke.sh                               # passed against the local non-Docker stack
 ```
 
 Per-layer suites live beside the code:

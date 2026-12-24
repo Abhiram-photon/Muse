@@ -25,14 +25,14 @@ caching/batching).
   results**, dispositioned in [SLITHER.md](SLITHER.md); no high-severity
   detector finding was reported. This is not a substitute for the manual
   review, and no new Slither/CI result is claimed in the final table below.
-- Not done in this execution-only pass: no live-service probing (services
-  on 4021/8000/8545 were left untouched), no Docker build (Docker is
+- Execution-only limitations: no Docker build/Compose run (Docker is
   unavailable; compose/Dockerfiles were reviewed and YAML-parse checked),
-  no browser run, no target-runtime run (local Node/Python are below the
-  project targets), no Foundry v1.11.0 run, and no formal verification.
-  The final local verification below does include production npm audits and
-  graph `pip-audit`; those results are environment-specific, not a live-stack
-  or CI claim.
+  no Foundry v1.11.0 run, no Slither/GitHub Actions run, and no formal
+  verification. The final local verification below includes Node 24.24.0,
+  standalone CPython 3.12.16, temporary Forge 1.7.1/solc 0.8.39, a
+  non-Docker Anvil 1.7.1/gateway/graph stack, headless Chromium, and
+  standalone nginx 1.31.6. Those results are environment-specific and are
+  not Docker/Compose, target-Foundry, or CI claims.
 
 ## Findings
 
@@ -62,7 +62,7 @@ failure; Low/Info = hardening, residual, or verified-good.
 | SEC-17 | Low | AllowanceVault escrow | `openEscrow` `validBefore` unbounded: locked funds could be parked indefinitely (agent could still self-close). | `MAX_ESCROW_DURATION = 30 days` cap. | `AllowanceVault.t.sol::testOpenEscrowValidBeforeCapped` |
 | SEC-18 | Low | telemetry WS | Non-constant-time token compare; no Origin check (cross-site WS hijack with known dev token); unbounded clients; slow-consumer buffering. | Hash-then-`timingSafeEqual` (shared `auth.ts`, also gateway admin), Origin allowlist when present, 100-client cap, 1 MiB buffered-amount termination. | `security.test.ts` WS tests |
 | SEC-19 | Low | error leakage | Settlement/chaos/escrow/freeze errors returned raw RPC/ledger messages; graph 503/404 echoed paths/addresses/RPC URL; gateway error handler echoed `err.message` as 400; `/health` exposed graph-engine URL. | Stable reason codes + generic messages to clients; details logged server-side with correlation id; health trimmed. | Existing suites (error-shape assertions updated where needed) |
-| SEC-20 | Low | misc hardening | Chaos simulator dialed the `Host` header (SSRF with admin token attached); admin token length leaked via early-exit compare; graph CORS `allow_methods/headers=["*"]`; correlation-id header reflected unsanitized (both services); remediation re-apply repeated on-chain actions; unbounded nonce/accountant/velocity/cache maps; negative `amountAtomic` slipped cap comparisons. | Loopback-only Host honouring; constant-time compares; tightened CORS + `Vary: Origin`; correlation-id charset/length allowlist; re-apply → 409; expiry/pruning/caps on all state maps; amount/address patterns in graph models. | `test_security.py` amount/409 tests; gateway suite |
+| SEC-20 | Low | misc hardening | Chaos simulator dialed the `Host` header (SSRF with admin token attached); admin token length leaked via early-exit compare; graph CORS `allow_methods/headers=["*"]`; correlation-id header reflected unsanitized (both services); remediation re-apply repeated on-chain actions; unbounded nonce/accountant/velocity/cache maps; negative `amountAtomic` slipped cap comparisons. | Host-based dialing removed (the initial loopback-only mitigation was superseded by SEC-28); constant-time compares; tightened CORS + `Vary: Origin`; correlation-id charset/length allowlist; re-apply → 409; expiry/pruning/caps on all state maps; amount/address patterns in graph models. | `test_security.py` amount/409 tests; gateway suite |
 | SEC-21 | Info | EIP-712 / ECDSA | **Verified good.** MockUSDC + vault domains bind name/version/chainId/verifyingContract, recomputed per call (`MockUSDC.sol:132`, `AllowanceVault.sol:483`) — no cross-chain/cross-contract replay. Both reject high-s malleable sigs, bad `v`, zero recovery, wrong length. Gateway `isMalleable` + domain checks (network/asset/payTo/amount/vault) mirror this. Nonce replay: contract `authorizationState`, gateway atomic consume, ledger set. Voucher replay/over-claim/front-run: strict sequence+cumulative monotonicity, funds only to escrow seller — third-party submission is safe by design. EIP-3009 `transferWithAuthorization` front-running is inherent and harmless (funds to signed payee); `receiveWithAuthorization` exists for payee-only submission. | No change. | Existing forge/vitest replay+malleability tests |
 | SEC-22 | Info | SQLi / FTS5 | **Verified good.** Every query parameterized (`db.py`); FTS5 MATCH built only from quoted, prefix-wildcarded alphanumeric tokens (`sanitize_fts_query`, ≤8 terms, ≤64 chars) — operators/NEAR/column filters inert. Residual cost: single-char prefix terms scan broadly; bounded by rate limit + limit cap (SEC-09). | No change beyond SEC-09 bounds. | `test_security.py` FTS/SQLi inertness tests |
 | SEC-23 | Info | dashboard XSS | **Verified good.** No `dangerouslySetInnerHTML`/`innerHTML`/`eval`; node labels, diffs, props render as React text or canvas `fillText`; no user-controlled `href`s. Added CSP + `nosniff`/frame/referrer headers in nginx as defense in depth. | CSP headers in `dashboard/nginx.conf`. | `dashboard/tests/components.test.tsx`; build |
@@ -70,6 +70,8 @@ failure; Low/Info = hardening, residual, or verified-good.
 | SEC-25 | Info | secrets in repo | Dev keys/tokens are public Anvil values, clearly labelled local-only in code, `.env.example`, compose; `.env` gitignored; all Dockerfiles run non-root. | No change beyond SEC-06/11. | Inspection |
 | SEC-26 | **High** | gateway implicit session payments | A payment signed by a registered session key could be accounted to the session key instead of its registered agent, and the chain path could reuse the wrong authorization signature. | Separate the response payer from the funds-owning agent; local accounting/reservation/freeze checks use the agent. Chain mode requires the vault `SessionPayment` EIP-712 proof and `reserveSessionPayment` route rather than reusing the USDC authorization. | `gateway/test/upgrades.test.ts` implicit-session balance regression; `gateway/test/session-payment.test.ts` mocked-RPC/calldata and wrong-agent signature regressions. No live-chain validation is claimed. |
 | SEC-27 | Low | gateway lock expiry | A lock TTL was calculated before an asynchronous reservation but its final timestamp used a later clock reading, allowing a few milliseconds beyond the signed session-proof expiry. | Capture the lock creation time once and cap the final `expiresAtMs` by the session-proof expiry. | `gateway/test/upgrades.test.ts::session proof expiry bounds an existing lock` |
+| SEC-28 | **Medium** | gateway chaos / reverse proxy | The chaos simulator dialed a loopback request `Host` header. nginx forwards the dashboard host, so `Run normal` recursively called the dashboard instead of the gateway and returned `CHAOS_FAILED`; a crafted loopback Host could also redirect simulator requests. | Dial the gateway socket's actual local port instead of the Host header, preserving ephemeral test ports and preventing proxy/Host redirection. | `gateway/test/gateway.test.ts::uses the gateway listener port instead of a reverse-proxy Host`; live nginx browser normal-scenario check (3 allowed/0 blocked). |
+| SEC-29 | Low | operational scripts | `scripts/smoke.sh`, `scripts/demo-reset.sh`, and `scripts/e2e-screenshots.py` had shebangs but mode `100644`, while the Makefile/docs invoke them directly; direct execution failed with permission denied. | Mark the scripts executable (`100755`). | Direct `./scripts/smoke.sh`, `./scripts/demo-reset.sh --dry-run`, and `bash -n` checks. |
 
 ## Residual risks (accepted, documented)
 
@@ -157,22 +159,25 @@ failure; Low/Info = hardening, residual, or verified-good.
 ## Final execution-only verification (2026-12-24)
 
 The following are the checks executed in this workspace. They are not a
-claim that the target-runtime CI, live stack, Docker, or browser checks ran.
+claim that Docker/Compose, Foundry v1.11.0, Slither/GitHub Actions, or formal
+verification ran.
 
 | Layer | Executed check | Result |
 |---|---|---|
 | contracts | Temporary Forge 1.7.1 + solc 0.8.39: `forge test --use /tmp/muse-solc-0.8.39 --offline` | **Pass:** 5 suites, 70 tests; invariant 64 runs/2,048 calls, 0 reverts. Not Foundry v1.11.0 verification. |
-| gateway | `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 7 files/84 tests; typecheck/build clean; 0 production vulnerabilities. |
-| graph-engine | Ruff check/format, `mypy --strict app`, `pytest -q`, `pip-audit` | **Pass:** 79 tests; Ruff/format clean; strict mypy clean; 0 known vulnerabilities with setuptools 84.2.1 pinned in `requirements.txt`. One Starlette deprecation warning remains. |
-| dashboard | `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 5 files/55 tests; typecheck/build clean; 0 production vulnerabilities. One jsdom pool warning remains. |
-| target/CI | Node 24, Python 3.12, Foundry v1.11.0, Slither/CI workflow | **Not run** in this sandbox; no Pass is claimed. |
-| live integration | Live services/chain, Docker/Compose, nginx proxy, browser | **Not run**; configuration was reviewed statically only. |
+| gateway | Node 24.24.0: `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 7 files/85 tests, including the SEC-28 proxy-Host regression; typecheck/build clean; 0 production vulnerabilities. |
+| graph-engine | Standalone CPython 3.12.16: Ruff check/format, `mypy --strict app`, `pytest -q`, `pip-audit` | **Pass:** 79 tests; Ruff/format clean; strict mypy clean; 0 known vulnerabilities with setuptools 84.2.1 pinned in `requirements.txt`. Also passed on Python 3.11.2. One Starlette deprecation warning remains. |
+| dashboard | Node 24.24.0: `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 5 files/55 tests; typecheck/build clean; 0 production vulnerabilities. One jsdom pool warning remains. |
+| local aggregate | Latest per-layer suites above | **Pass:** **289/289 tests** (70 contracts + 85 gateway + 79 graph + 55 dashboard). |
+| live integration (non-Docker) | Anvil 1.7.1 deploy/seed; chain-mode gateway + graph; direct `./scripts/smoke.sh` | **Pass:** health, policy/chain ingest, exact/upto settlement, all five chaos scenarios, timeline/approvals/session/lock metrics. Not Docker/Compose or Foundry v1.11.0 verification. |
+| browser + nginx | Headless Chromium and standalone nginx 1.31.6 serving the production dashboard on port 5173 | **Pass:** same-origin REST/WS proxies, security headers, page load, and normal chaos UI flow (3 allowed/0 blocked), with no browser/request errors. Not the `nginx:alpine` image. |
+| target/CI | GitHub Actions, Slither, Foundry v1.11.0, Docker/Compose | **Not run** in this sandbox; no Pass is claimed for these checks. |
 
 The earlier stage tables in this document are historical checkpoints; this
 final table supersedes their counts. ABI/interface documentation was updated
-for the escrow, admin, telemetry, and seller-list changes. The new implicit
-session chain path has mocked-RPC/calldata coverage only; it has not been
-exercised against a live vault.
+for the escrow, admin, telemetry, and seller-list changes. The implicit-session
+chain path still has mocked-RPC/calldata coverage only; the live Anvil smoke
+covered exact/upto settlement, not that specific implicit-session path.
 
 
 ## Stage 2 upgrade audit addendum (2026-12-24)

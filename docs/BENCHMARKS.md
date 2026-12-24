@@ -119,8 +119,8 @@ The force simulation runs in a Web Worker and rendering is Canvas
 designed for 1,000+ nodes. Screenshots at desktop 1440×900 and
 mobile 390×844 are in [screenshots/](screenshots/) (regenerate with
 `scripts/e2e-screenshots.py` against a live stack). **60 FPS at
-1,000 nodes was not measured** — no browser FPS harness was
-available in this environment. Treat frame rate as unverified.
+1,000 nodes was not measured** — the browser smoke run did not measure FPS.
+Treat frame rate as unverified.
 
 ## Contract / settlement latency
 

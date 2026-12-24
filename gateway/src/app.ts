@@ -1297,13 +1297,11 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
   for (const name of Object.keys(SCENARIOS) as ScenarioName[]) {
     app.post(`/chaos/${name}`, adminOnly, async (req, res) => {
       try {
-        // Never trust the Host header to aim simulator traffic (it carries
-        // the admin token): only loopback hosts are honoured, else dial
-        // our own configured port.
-        const host = String(req.headers.host ?? "");
-        const hostname = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
-        const baseUrl = ["localhost", "127.0.0.1", "::1"].includes(hostname)
-          ? `http://${host}` : `http://127.0.0.1:${cfg.port}`;
+        // Never aim simulator traffic at the request Host header: a reverse
+        // proxy forwards the dashboard's Host and would route internal calls
+        // back to the dashboard. The socket's local port is the actual
+        // gateway listener, including ephemeral ports used by tests.
+        const baseUrl = `http://127.0.0.1:${req.socket.localPort ?? cfg.port}`;
         const report = await SCENARIOS[name]({ baseUrl, cfg, fetchFn });
         telemetry.broadcast("chaos.report", cid(req), { report });
         res.json(report);

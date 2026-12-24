@@ -331,6 +331,17 @@ describe("chaos scenarios (in-process, stubbed graph)", () => {
     const report = await chaos(base, gw, "normal");
     expect(report).toMatchObject({ scenario: "normal", attempts: 3, allowed: 3, blocked: 0 });
   });
+  it("uses the gateway listener port instead of a reverse-proxy Host", async () => {
+    const { base, gw } = await start();
+    const res = await fetch(`${base}/chaos/normal`, {
+      method: "POST",
+      headers: { ...admin(gw), host: "127.0.0.1:5173" },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      scenario: "normal", attempts: 3, allowed: 3, blocked: 0,
+    });
+  });
   it("rogue injection is blocked by payTo mismatch", async () => {
     const { base, gw } = await start();
     const report = await chaos(base, gw, "rogue-injection");

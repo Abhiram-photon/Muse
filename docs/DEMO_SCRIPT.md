@@ -110,10 +110,11 @@ repo root: `cd gateway && npm run simulate -- <normal|rogue-loop|rogue-injection
   the client price guard refuses the $45 quote before signing; the per-tx cap
   is the second line. Narrate it that way (Beat 3 does).
 - **Tests (local execution-only, 2026-12-24):** contracts 70/70 (temporary
-  Forge 1.7.1/solc 0.8.39), gateway 84/84, graph-engine 79/79, dashboard
-  55/55 (288 total). CI is configured per layer in `.github/workflows/ci.yml`
+  Forge 1.7.1/solc 0.8.39), gateway 85/85, graph-engine 79/79, dashboard
+  55/55 (289 total). CI is configured per layer in `.github/workflows/ci.yml`
   (Foundry + Slither, Node typecheck/build/vitest, Python pytest, Docker image
-  builds), but target CI/Docker builds were not run in this sandbox.
+  builds), but GitHub Actions/Slither and Docker/Compose builds were not run
+  in this sandbox.
 
 ### Between takes
 
@@ -170,7 +171,7 @@ repo root: `cd gateway && npm run simulate -- <normal|rogue-loop|rogue-injection
 |---|---|---|
 | **2:35** Press `1` (Graph). Scroll down to **Time-Travel Incident Replay** (TimelinePanel). Drag the replay scrubber left to roughly one-third. | Graph re-renders as of the scrubbed timestamp; replay badge, snapshot Sybil hulls / contradiction markers, diff summary vs live. | "Finally, time-travel replay: scrub back," |
 | **2:43** Click **`4x`** (speeds are `0.5x`/`1x`/`2x`/`4x`), click **`▶ Play`**, let it run ~4 s, click **`⏸ Pause`**, then click **`● Live`**. | Incident history replays at 4x — graph, hulls and contradictions evolving — then snaps back to the live graph. | "play the incident at four-x, then jump Live — the graph as it was, contradictions and Sybil hulls included." |
-| **2:50** Alt-Tab to the pre-staged terminal tab (test/benchmark evidence). Hold still; end recording at **3:00** on this frame. | 67/73/72/54 suite results and the 70.0 ms p95 benchmark row, readable at capture size. | "Under the hood: two hundred sixty-six tests across contracts, gateway, graph and dashboard, CI per layer, and a measured seventy millisecond guardrail p95 at concurrency ten. AegisGraph: agents can pay; attackers can't." |
+| **2:50** Alt-Tab to the pre-staged terminal tab (test/benchmark evidence). Hold still; end recording at **3:00** on this frame. | 70/85/79/55 suite results and the 70.0 ms p95 benchmark row, readable at capture size. | "Under the hood: two hundred eighty-nine tests across contracts, gateway, graph and dashboard, CI per layer, and a measured seventy millisecond guardrail p95 at concurrency ten. AegisGraph: agents can pay; attackers can't." |
 
 ---
 
