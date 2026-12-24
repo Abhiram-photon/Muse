@@ -177,3 +177,29 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+
+  compose-smoke:
+    name: Docker Compose live smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the full stack
+        run: docker compose up --build -d
+      - name: Wait for service health
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null \
+                && curl -fsS http://127.0.0.1:4021/health >/dev/null \
+                && curl -fsS http://127.0.0.1:5173/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: Run live smoke scenarios
+        run: ./scripts/smoke.sh
+      - name: Stop the stack and remove demo volumes
+        if: always()
+        run: docker compose down -v
