@@ -79,8 +79,8 @@ PostgreSQL?"**
 The workload is single-writer ingestion, read-heavy guardrail checks, and
 periodic full recomputes over roughly 1,000 nodes and 9,650 edges in the
 stress seed. SQLite in WAL mode with FTS5, sparse CSR adjacency in Python,
-and batched event flushing measured p95 38.7 ms client-observed at
-concurrency 10 on a shared 1.5-core VM, with server-side mean 0.14 ms per
+and batched event flushing measured p95 70.0 ms client-observed at
+concurrency 10 on a shared 1.5-core VM, with server-side mean 0.096 ms per
 check. Neo4j would add a service to operate for traversal queries we run as
 bounded BFS and Dijkstra over cached adjacency. PostgreSQL is the more
 serious alternative once multiple writers or replicas appear; the schema is

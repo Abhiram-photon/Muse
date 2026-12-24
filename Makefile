@@ -137,7 +137,7 @@ stress: ## Seed 1,000 nodes / 5,000 events into graph-engine and recompute analy
 	@echo
 
 lint: ## forge fmt --check, tsc --noEmit (gateway+dashboard), python compile (+ruff if present)
-	@if command -v forge >/dev/null 2>&1; then (cd contracts && forge fmt --check); else echo "forge not found, skipping fmt check"; fi
+	@if command -v forge >/dev/null 2>&1; then (cd contracts && forge fmt --check src test script); else echo "forge not found, skipping fmt check"; fi
 	(cd gateway && npm exec tsc -- --noEmit)
 	(cd dashboard && npm exec tsc -- --noEmit)
 	$(GRAPH_PY) -m compileall -q graph-engine/app

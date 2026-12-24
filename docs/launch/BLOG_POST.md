@@ -203,16 +203,16 @@ loop-detection BFS got a 2,000-visited cap, and unexhausted SELECT cursors
 that had pinned WAL snapshots — the WAL reached 41 MB and checkpoints
 stalled writers — were replaced with auto-closing cursors.
 
-Final measured numbers, on a shared 1.5-core VM with the load client on the
-same box: p50 20.6 ms and p95 38.7 ms at concurrency 10, throughput
-428.5 checks per second. Server-side mean was 0.14 ms per check across
-3,000 checks. At concurrency 50 and 100, client-observed p95 was 472 ms and
-973 ms respectively — queueing on a saturated box, not service time. We
+Latest measured numbers, on a shared 1.5-core VM with the load client on the
+same box: p50 19.4 ms and p95 70.0 ms at concurrency 10, throughput
+411.6 checks per second. Server-side mean was 0.096 ms per check across
+3,000 checks. At concurrency 50 and 100, client-observed p95 was 491.8 ms and
+935.5 ms respectively — queueing on a saturated box, not service time. We
 report that as unverified for the 100-concurrent sub-100 ms target rather
 than rounding it into a claim. Full methodology is in
 [`docs/BENCHMARKS.md`](../BENCHMARKS.md).
 
-The security audit (`docs/SECURITY_AUDIT.md`, 25 findings) found worse
+The security audit (`docs/SECURITY_AUDIT.md`, 29 findings) found worse
 things than slow queries. The critical one, SEC-01: the graph engine's
 ingest endpoints were unauthenticated, so anyone could POST an agent-card
 event with `humanVerified: true`, forge reputation summaries, and poison
@@ -249,9 +249,11 @@ graph engine on 8000, gateway on 4021, dashboard on 5173) or `make dev`
 without Docker, with no API keys and no mainnet funds. Local execution-only
 verification on 2026-12-24: contracts 70/70 (temporary Forge 1.7.1/solc
 0.8.39), gateway Vitest 85/85, graph-engine pytest 79/79, dashboard Vitest
-55/55 (289 total). GitHub Actions run `51660226927` passed on commit
-`914a587`, including Foundry v1.11.0 + Slither and Docker/Compose live smoke;
-a non-Docker live stack and browser/nginx smoke checks also passed.
+55/55 (289 total). GitHub Actions run `51662574153` passed on commit
+`6343826`, including Foundry v1.11.0 formatting/build/tests + Slither,
+Docker/Compose live smoke, and the live implicit-session chain smoke. A
+non-Docker live stack and browser/nginx checks also passed; the fitted
+1,092-node browser benchmark measured 60.00 FPS with no browser errors.
 
 Repo: [REPO_URL]
 Demo: [DEMO_URL] (3-minute script in `docs/DEMO_SCRIPT.md`)

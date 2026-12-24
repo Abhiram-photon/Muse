@@ -118,9 +118,32 @@ The force simulation runs in a Web Worker and rendering is Canvas
 (DPR-aware) with an SVG overlay only for the selection ring,
 designed for 1,000+ nodes. Screenshots at desktop 1440×900 and
 mobile 390×844 are in [screenshots/](screenshots/) (regenerate with
-`scripts/e2e-screenshots.py` against a live stack). **60 FPS at
-1,000 nodes was not measured** — the browser smoke run did not measure FPS.
-Treat frame rate as unverified.
+`scripts/e2e-screenshots.py` against a live stack).
+
+### 1,000-node frame-rate check (2026-12-24)
+
+A production dashboard served by standalone nginx 1.31.6 was loaded in
+headless Chromium at 1440×900. The stress seed produced **1,092 visible
+nodes / 1,693 rendered edges** (the graph API truncates the larger edge
+list). After **Fit to view**, `scripts/fps-benchmark.py` sampled
+`requestAnimationFrame` for 15 seconds:
+
+| Visible nodes | Frames / duration | Mean FPS | p50 frame | p95 frame | p99 frame | Max frame |
+|---|---|---|---|---|---|---|
+| 1,092 | 900 / 14.983 s | **60.00 FPS** | 16.7 ms | 16.8 ms | 16.8 ms | 16.8 ms |
+
+The run had no browser errors and passed `FPS_MIN_FPS=55`. This is an
+environment-specific measurement, not a universal hardware guarantee.
+Reproduce with Playwright for Python and a Chromium binary:
+
+```bash
+make stress  # graph-engine must be running
+CHROMIUM_EXECUTABLE=/path/to/chromium FPS_MIN_FPS=55 \
+  python3 scripts/fps-benchmark.py
+```
+
+Set `DASHBOARD_URL`, `FPS_SECONDS`, or `FPS_MIN_NODES` to change the
+measurement conditions.
 
 ## Contract / settlement latency
 
@@ -132,5 +155,6 @@ completes in well under a second locally (see
 `AllowanceVault` deployed size is 24,319 bytes (EIP-170 limit
 24,576) at `optimizer_runs = 1`; at the previous 200 runs it was
 25,290 bytes and deployment failed — see `contracts/foundry.toml`.
-The invariant suite covers vault solvency (64 runs × 32 depth,
-2,048 calls).
+The invariant suite covers vault solvency. The default local profile uses
+64 runs × 32 depth (2,048 calls); the CI profile raises this to 128 runs ×
+64 depth (8,192 calls), with zero reverts in the recorded runs.

@@ -98,10 +98,11 @@ repo root: `cd gateway && npm run simulate -- <normal|rogue-loop|rogue-injection
 
 ### Honesty guardrails (do not improvise past these)
 
-- **No 60 FPS claim.** Graph layout runs in a Web Worker and rendering is
-  Canvas, designed for 1,000+ nodes — but frame rate at 1,000 nodes was not
-  measured (`docs/BENCHMARKS.md`: "Treat frame rate as unverified"). Say
-  "worker + canvas", nothing stronger.
+- **Frame-rate claim with context:** graph layout runs in a Web Worker and
+  rendering is Canvas. A fitted 1,092-node headless Chromium run measured
+  **60.00 FPS over 15 seconds** with no browser errors
+  (`docs/BENCHMARKS.md`). If mentioning it, include that environment; do not
+  turn it into a universal hardware guarantee.
 - **p95 with its context:** guardrail pre-flight p95 **70.0 ms at
   concurrency 10**, measured on a shared 1.5-CPU VM with the load client on
   the same box. At concurrency 50/100 it is queueing-bound there; don't quote
@@ -112,9 +113,10 @@ repo root: `cd gateway && npm run simulate -- <normal|rogue-loop|rogue-injection
 - **Tests (local execution-only, 2026-12-24):** contracts 70/70 (temporary
   Forge 1.7.1/solc 0.8.39), gateway 85/85, graph-engine 79/79, dashboard
   55/55 (289 total). CI is configured per layer in `.github/workflows/ci.yml`
-  (Foundry + Slither, Node typecheck/build/vitest, Python pytest, Docker image
-  builds). GitHub Actions run `51660226927` passed on commit `914a587`,
-  including exact Foundry v1.11.0 and the full Compose live smoke.
+  (Foundry format/build/tests + Slither, Node typecheck/build/vitest, Python
+  pytest, Docker image builds). GitHub Actions run `51662574153` passed on
+  commit `6343826`, including exact Foundry v1.11.0, the full Compose live
+  smoke, and the live implicit-session chain smoke.
 
 ### Between takes
 

@@ -346,6 +346,10 @@ guardrail checks per run.
 - **Analytics recompute** (PageRank + Louvain + contradiction scan) at
   1,005–1,040 nodes / ~9,540 edges: **0.81–0.99 s** per full recompute,
   with injected Sybil rings flagged as 4 clusters / 36 nodes.
+- **Dashboard rendering:** a fitted 1,092-node / 1,693-edge production
+  browser run measured **60.00 FPS over 15 seconds** in headless Chromium,
+  with no browser errors. See [the benchmark method](docs/BENCHMARKS.md)
+  for the environment and reproduction command.
 - **Concurrency correctness:** 100 concurrent paid requests against a
   tight hourly cap settle exactly up to the cap (10 settled, 90 blocked
   `HOURLY_CAP_EXCEEDED`) — serialized reserve/commit/release accounting
@@ -366,7 +370,7 @@ production hardening checklist — is
   front-running, SQLi/FTS5, TOCTOU races, Sybil/trust bypass, privilege
   escalation, XSS/token handling, secrets, and rate/body limits. Every
   Critical/High and feasible Medium finding was fixed with a regression
-  test in the owning suite (1 Critical, 6 High, 9 Medium, 6 Low, 5
+  test in the owning suite (1 Critical, 6 High, 10 Medium, 7 Low, 5
   verified-good Info items), plus a Stage 2 addendum closing
   verify→settle double-spend, retry double-charge, session-key scope
   escalation, and HITL approval races.
@@ -443,18 +447,19 @@ make stress
 ## Testing
 
 Execution-only local verification on 2026-12-24: **289 test cases across
-four suites, all green** — **contracts 70/70** (including the invariant at
-64 runs × 2,048 calls), **gateway 85/85**, **graph-engine pytest 79/79**,
-and **dashboard 55/55**. Gateway and dashboard typecheck/build and production
-`npm audit --omit=dev` passed on Node 24.24.0; graph Ruff, formatting, strict
-mypy, tests, and `pip-audit` passed on standalone CPython 3.12.16 (and also
-on Python 3.11.2). The contract run used temporary Forge 1.7.1 with solc
-0.8.39; exact Foundry v1.11.0 was separately verified by CI. GitHub Actions
-run `51660226927` passed on commit `914a587`, including Node 24, Python 3.12,
-Foundry v1.11.0 + Slither, all four Docker image builds, Compose config, and
-the full Compose live smoke. A non-Docker Anvil 1.7.1 stack, direct smoke
-script, headless Chromium, and standalone nginx 1.31.6 proxy/browser checks
-also passed; browser FPS was not measured.
+four suites, all green** — **contracts 70/70** (CI profile invariant: 128
+runs × 64 depth / 8,192 calls), **gateway 85/85**, **graph-engine pytest
+79/79**, and **dashboard 55/55**. Gateway and dashboard typecheck/build and
+production `npm audit --omit=dev` passed on Node 24.24.0; graph Ruff,
+formatting, strict mypy, tests, and `pip-audit` passed on standalone CPython
+3.12.16 (and also on Python 3.11.2). The local contract run used temporary
+Forge 1.7.1 with solc 0.8.39. GitHub Actions run `51662574153` passed on
+commit `6343826`, including exact Foundry v1.11.0 formatting/build/tests +
+Slither, Node 24, Python 3.12, all four Docker image builds, Compose config,
+the full Compose live smoke, and the live implicit-session chain smoke. A
+non-Docker Anvil stack, direct smoke script, headless Chromium, and standalone
+nginx 1.31.6 proxy/browser checks also passed; the fitted 1,092-node browser
+benchmark measured 60.00 FPS with no browser errors.
 
 ```bash
 make test                                        # every layer with the target toolchain
@@ -464,6 +469,10 @@ cd gateway && npm test                           # 85/85 locally
 cd dashboard && npm test                         # 55/55 locally
 ./scripts/smoke.sh                               # passed against the local non-Docker stack
 ```
+
+Compose CI additionally runs `gateway/scripts/session-chain-smoke.mjs` against
+the deployed Anvil vault. The browser benchmark is reproducible with
+`python3 scripts/fps-benchmark.py` (Playwright + Chromium required).
 
 Per-layer suites live beside the code:
 [contracts/test/](contracts/test/),
