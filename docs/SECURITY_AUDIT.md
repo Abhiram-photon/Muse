@@ -20,19 +20,19 @@ caching/batching).
   it mutates, what an unauthenticated or rogue-agent caller gains.
 - Every Critical/High and feasible Medium finding was fixed in code with a
   regression test in the owning suite; test suites re-run in full (below).
-- Static analysis (historical audit run, not rerun in the final
-  execution-only pass): **Slither 0.11.6 / solc 0.8.39** produced **37
-  results**, dispositioned in [SLITHER.md](SLITHER.md); no high-severity
-  detector finding was reported. This is not a substitute for the manual
-  review, and no new Slither/CI result is claimed in the final table below.
-- Execution-only limitations: no Docker build/Compose run (Docker is
-  unavailable; compose/Dockerfiles were reviewed and YAML-parse checked),
-  no Foundry v1.11.0 run, no Slither/GitHub Actions run, and no formal
-  verification. The final local verification below includes Node 24.24.0,
-  standalone CPython 3.12.16, temporary Forge 1.7.1/solc 0.8.39, a
-  non-Docker Anvil 1.7.1/gateway/graph stack, headless Chromium, and
-  standalone nginx 1.31.6. Those results are environment-specific and are
-  not Docker/Compose, target-Foundry, or CI claims.
+- Static analysis: the historical local **Slither 0.11.6 / solc 0.8.39**
+  run produced **37 results**, dispositioned in [SLITHER.md](SLITHER.md),
+  with no high-severity detector finding. It was not rerun locally; the
+  final GitHub Actions run also passed its Slither job (run
+  `51660226927`). Static analysis is not a substitute for manual review.
+- Execution scope: the sandbox had no local Docker daemon, so Docker
+  image builds, Compose config validation, and the full Compose live smoke
+  were run by GitHub Actions run `51660226927` on commit `914a587`; that run
+  also passed Node 24, Python 3.12, exact Foundry v1.11.0 + Slither, and all
+  other configured jobs. Local checks used Node 24.24.0, standalone
+  CPython 3.12.16, temporary Forge 1.7.1/solc 0.8.39, a non-Docker Anvil
+  1.7.1/gateway/graph stack, headless Chromium, and standalone nginx 1.31.6.
+  No formal verification or browser FPS measurement was performed.
 
 ## Findings
 
@@ -48,7 +48,7 @@ failure; Low/Info = hardening, residual, or verified-good.
 | SEC-03 | **High** | AllowanceVault | `setSellerAllowed/setSellerDenied/setAllowlistEnabled` accepted the agent itself (`_requireAgentOwnerOrOperator`): a rogue agent could undo an operator quarantine, disable its allowlist, or allowlist an attacker seller on-chain. | Owner/operator only (`_requireOwnerOrOperator`, `AllowanceVault.sol:232ff`). Seed script (owner) and remediation (operator) unaffected. | `contracts/test/AllowanceVault.t.sol::testAgentCannotEditOwnSellerLists` |
 | SEC-04 | **High** | graph-engine guardrail/recompute | `POST /guardrail/check` unauthenticated and records velocity attempts → spoof a victim agent to poison velocity/trip blocks, probe trust. `POST /analytics/recompute` unauthenticated CPU DoS (PPR+Louvain). `POST /remediation/plan` unauthenticated. | Admin/service-token auth on all three; gateway guardrail client sends `x-admin-token`; dashboard plan/recompute send it; stress load-runner sends it. | `test_security.py::test_ingest_requires_admin...` (covers all three) |
 | SEC-05 | **High** | gateway local ledger | `LocalLedger.settleVoucher` auto-created an escrow from any voucher (no funds ever locked), with no closed/expiry/agent-seller/sequence checks; `openEscrow` didn't debit/lock; `closeEscrow` didn't refund and wasn't idempotent-guarded. Gateway `verifyPayment` also returned valid for a nonexistent escrow. Local-ledger is the default mode. | Ledger mirrors vault semantics: escrow must exist, be open/unexpired, match agent/seller, sequence exactly +1, cumulative ≤ locked max; open debits, close refunds once; exact-settle nonce set in ledger. `verifyPayment` fails closed `ESCROW_NOT_FOUND` when lookup returned null. | `security.test.ts` unknown-escrow + sequence-gap + concurrent-duplicate tests; updated upto test opens a real escrow |
-| SEC-06 | **High** | infra / compose | All ports published on `0.0.0.0` with well-known dev tokens and unlocked Anvil accounts: anyone on the LAN gets admin + chain control. | All published ports bind `127.0.0.1`; header warning; production-mode refusal of dev tokens (SEC-11) with explicit `ALLOW_DEV_TOKENS` opt-in for the loopback demo. | Inspection + YAML parse (docker unavailable); config refusal unit-tested (SEC-11) |
+| SEC-06 | **High** | infra / compose | All ports published on `0.0.0.0` with well-known dev tokens and unlocked Anvil accounts: anyone on the LAN gets admin + chain control. | All published ports bind `127.0.0.1`; header warning; production-mode refusal of dev tokens (SEC-11) with explicit `ALLOW_DEV_TOKENS` opt-in for the loopback demo. | CI Compose config + live smoke (run `51660226927`); config refusal unit-tested (SEC-11) |
 | SEC-07 | Medium | gateway payment pipeline | Guardrail (graph velocity recording + local accountant attempts/cooldown) ran **before** signature verification: garbage payloads naming a victim payer poisoned its velocity window and could trip its circuit breaker. | Reordered: payTo check → escrow lookup → cryptographic verify → graph check → reserve → nonce consume → settle. Freeze re-checked after reserve (freeze TOCTOU). | `security.test.ts::invalid signatures do not poison...` |
 | SEC-08 | Medium | gateway metrics | HTTP metrics `route` label was the raw request path: unique 404 URLs created unbounded label cardinality (memory DoS) and label-value injection via quotes/newlines. | Route allowlist (`other` bucket), method allowlist, label-value escaping in `Metrics`. | `security.test.ts::metrics route label is allowlisted` |
 | SEC-09 | Medium | gateway + graph DoS surface | No rate limiting anywhere; graph body size unbounded (uvicorn default); `/graph` limit up to 100000 with edges filtered in Python after loading 100k rows; `/graph/search` unbounded `q`/limit 500; `/graph/path` full-graph Dijkstra per unauthenticated request. | Per-IP fixed-window limiters both services (gateway 1200/min general, 300/min sensitive; graph 1200/300 expensive, guardrail/health/metrics exempt); graph 2 MiB body cap (413); `/graph` limit ≤10000 + SQL-side edge filtering; search `q` ≤200 chars, limit ≤100. | `security.test.ts` rate-limit; `test_security.py` body-size + events-bound |
@@ -158,20 +158,21 @@ failure; Low/Info = hardening, residual, or verified-good.
 
 ## Final execution-only verification (2026-12-24)
 
-The following are the checks executed in this workspace. They are not a
-claim that Docker/Compose, Foundry v1.11.0, Slither/GitHub Actions, or formal
-verification ran.
+The following are the checks executed locally and in GitHub Actions. They
+are not a claim of formal verification.
 
 | Layer | Executed check | Result |
 |---|---|---|
-| contracts | Temporary Forge 1.7.1 + solc 0.8.39: `forge test --use /tmp/muse-solc-0.8.39 --offline` | **Pass:** 5 suites, 70 tests; invariant 64 runs/2,048 calls, 0 reverts. Not Foundry v1.11.0 verification. |
-| gateway | Node 24.24.0: `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 7 files/85 tests, including the SEC-28 proxy-Host regression; typecheck/build clean; 0 production vulnerabilities. |
-| graph-engine | Standalone CPython 3.12.16: Ruff check/format, `mypy --strict app`, `pytest -q`, `pip-audit` | **Pass:** 79 tests; Ruff/format clean; strict mypy clean; 0 known vulnerabilities with setuptools 84.2.1 pinned in `requirements.txt`. Also passed on Python 3.11.2. One Starlette deprecation warning remains. |
-| dashboard | Node 24.24.0: `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 5 files/55 tests; typecheck/build clean; 0 production vulnerabilities. One jsdom pool warning remains. |
+| contracts (local) | Temporary Forge 1.7.1 + solc 0.8.39: `forge test --use /tmp/muse-solc-0.8.39 --offline` | **Pass:** 5 suites, 70 tests; invariant 64 runs/2,048 calls, 0 reverts. This local run is not the target-Foundry check. |
+| contracts (target CI) | GitHub Actions contracts job with `version: v1.11.0`, Forge build/test and Slither | **Pass:** exact Foundry v1.11.0 CI job and Slither passed in run `51660226927`. |
+| gateway | Node 24.24.0: `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 7 files/85 tests, including the SEC-28 proxy-Host regression; typecheck/build clean; 0 production vulnerabilities. The CI Node 24 job also passed. |
+| graph-engine | Standalone CPython 3.12.16: Ruff check/format, `mypy --strict app`, `pytest -q`, `pip-audit` | **Pass:** 79 tests; Ruff/format clean; strict mypy clean; 0 known vulnerabilities with setuptools 84.2.1 pinned in `requirements.txt`. Also passed on Python 3.11.2; CI Python 3.12 pytest passed. One Starlette deprecation warning remains. |
+| dashboard | Node 24.24.0: `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 5 files/55 tests; typecheck/build clean; 0 production vulnerabilities. The CI Node 24 job also passed. One jsdom pool warning remains. |
 | local aggregate | Latest per-layer suites above | **Pass:** **289/289 tests** (70 contracts + 85 gateway + 79 graph + 55 dashboard). |
-| live integration (non-Docker) | Anvil 1.7.1 deploy/seed; chain-mode gateway + graph; direct `./scripts/smoke.sh` | **Pass:** health, policy/chain ingest, exact/upto settlement, all five chaos scenarios, timeline/approvals/session/lock metrics. Not Docker/Compose or Foundry v1.11.0 verification. |
-| browser + nginx | Headless Chromium and standalone nginx 1.31.6 serving the production dashboard on port 5173 | **Pass:** same-origin REST/WS proxies, security headers, page load, and normal chaos UI flow (3 allowed/0 blocked), with no browser/request errors. Not the `nginx:alpine` image. |
-| target/CI | GitHub Actions, Slither, Foundry v1.11.0, Docker/Compose | **Not run** in this sandbox; no Pass is claimed for these checks. |
+| Docker / Compose | GitHub Actions image builds, Compose config checks, and full `docker compose up --build -d` + `./scripts/smoke.sh` + cleanup | **Pass:** all four image builds, both config validations, and the live Compose smoke passed in run `51660226927`. No local Docker-daemon claim is made. |
+| live integration (non-Docker) | Anvil 1.7.1 deploy/seed; chain-mode gateway + graph; direct `./scripts/smoke.sh` | **Pass:** health, policy/chain ingest, exact/upto settlement, all five chaos scenarios, timeline/approvals/session/lock metrics. |
+| browser + nginx | Headless Chromium and standalone nginx 1.31.6 serving the production dashboard on port 5173 | **Pass:** same-origin REST/WS proxies, security headers, page load, and normal chaos UI flow (3 allowed/0 blocked), with no browser/request errors. Not a browser run inside Compose or the `nginx:alpine` image. |
+| target/CI | GitHub Actions run `51660226927` on commit `914a587` | **Pass:** all configured jobs completed successfully, including Foundry v1.11.0, Slither, Node 24, Python 3.12, Docker images, Compose config, and Compose live smoke. |
 
 The earlier stage tables in this document are historical checkpoints; this
 final table supersedes their counts. ABI/interface documentation was updated

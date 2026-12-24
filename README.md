@@ -449,10 +449,12 @@ and **dashboard 55/55**. Gateway and dashboard typecheck/build and production
 `npm audit --omit=dev` passed on Node 24.24.0; graph Ruff, formatting, strict
 mypy, tests, and `pip-audit` passed on standalone CPython 3.12.16 (and also
 on Python 3.11.2). The contract run used temporary Forge 1.7.1 with solc
-0.8.39, **not** Foundry v1.11.0. GitHub Actions/Slither and Docker/Compose
-were not run. A non-Docker Anvil 1.7.1 stack, direct smoke script, headless
-Chromium, and standalone nginx 1.31.6 proxy/browser checks passed; these are
-not Docker/Compose or target-Foundry verification.
+0.8.39; exact Foundry v1.11.0 was separately verified by CI. GitHub Actions
+run `51660226927` passed on commit `914a587`, including Node 24, Python 3.12,
+Foundry v1.11.0 + Slither, all four Docker image builds, Compose config, and
+the full Compose live smoke. A non-Docker Anvil 1.7.1 stack, direct smoke
+script, headless Chromium, and standalone nginx 1.31.6 proxy/browser checks
+also passed; browser FPS was not measured.
 
 ```bash
 make test                                        # every layer with the target toolchain

@@ -113,8 +113,8 @@ repo root: `cd gateway && npm run simulate -- <normal|rogue-loop|rogue-injection
   Forge 1.7.1/solc 0.8.39), gateway 85/85, graph-engine 79/79, dashboard
   55/55 (289 total). CI is configured per layer in `.github/workflows/ci.yml`
   (Foundry + Slither, Node typecheck/build/vitest, Python pytest, Docker image
-  builds), but GitHub Actions/Slither and Docker/Compose builds were not run
-  in this sandbox.
+  builds). GitHub Actions run `51660226927` passed on commit `914a587`,
+  including exact Foundry v1.11.0 and the full Compose live smoke.
 
 ### Between takes
 

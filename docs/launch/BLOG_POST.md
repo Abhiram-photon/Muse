@@ -249,8 +249,9 @@ graph engine on 8000, gateway on 4021, dashboard on 5173) or `make dev`
 without Docker, with no API keys and no mainnet funds. Local execution-only
 verification on 2026-12-24: contracts 70/70 (temporary Forge 1.7.1/solc
 0.8.39), gateway Vitest 85/85, graph-engine pytest 79/79, dashboard Vitest
-55/55 (289 total). GitHub Actions/Slither and Docker/Compose were not run;
-a non-Docker live stack and browser/nginx smoke checks passed.
+55/55 (289 total). GitHub Actions run `51660226927` passed on commit
+`914a587`, including Foundry v1.11.0 + Slither and Docker/Compose live smoke;
+a non-Docker live stack and browser/nginx smoke checks also passed.
 
 Repo: [REPO_URL]
 Demo: [DEMO_URL] (3-minute script in `docs/DEMO_SCRIPT.md`)

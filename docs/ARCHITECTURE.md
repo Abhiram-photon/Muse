@@ -704,9 +704,10 @@ replay). "Test evidence" names the regression tests that pin each
 defense. The final local execution-only verification in
 [SECURITY_AUDIT.md](SECURITY_AUDIT.md) is contracts 70/70 (temporary Forge
 1.7.1/solc 0.8.39), gateway vitest 85/85, graph-engine pytest 79/79, and
-dashboard vitest 55/55 (289 total); GitHub Actions/Slither and Docker/Compose
-were not run. The broader audit findings (SEC-01…SEC-29) are not repeated
-here; this table covers the attack scenarios and Stage 2 surfaces specifically.
+dashboard vitest 55/55 (289 total). GitHub Actions run `51660226927` passed
+on commit `914a587`, including Foundry v1.11.0 + Slither and Docker/Compose
+checks. The broader audit findings (SEC-01…SEC-29) are not repeated here;
+this table covers the attack scenarios and Stage 2 surfaces specifically.
 
 | # | Attack / vector | Defense (layer · file · mechanism) | Test evidence | Residual |
 |---|---|---|---|---|
