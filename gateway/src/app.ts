@@ -7,7 +7,7 @@ import { loadConfig, type GatewayConfig } from "./config.js";
 import {
   AcceptsSchema, PaymentPayloadSchema, decodePaymentPayload, encodeHeader,
   payloadPayer, paymentFingerprint, toolHashOf, truncatedPayload, verifyPayment,
-  verifyOpenEscrow, verifySessionProof,
+  verifyOpenEscrow, verifySessionProof, verifySessionPayment,
   type Accepts, type PaymentPayload, type PaymentRequired, type SettlementResponse,
 } from "./x402.js";
 import {
@@ -69,6 +69,8 @@ export interface Gateway {
 export interface SessionContext {
   sessionId?: string;
   sessionSignature?: string;
+  /** Vault SessionPayment signature for an implicit direct-key payment. */
+  sessionPaymentSignature?: string;
   sessionValidBefore?: number;
   escalationAttempt?: boolean;
 }
@@ -80,6 +82,13 @@ type ProcessResult =
   | { outcome: "blocked"; reasons: string[] }
   | { outcome: "invalid"; reasons: string[]; message: string | null; payer: string | null };
 
+export class LockReleaseError extends Error {
+  constructor(readonly lockId: string, cause: unknown) {
+    super(`LOCK_RELEASE_FAILED: ${lockId}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = "LockReleaseError";
+  }
+}
+
 interface LockRecord {
   lockId: string;
   fingerprint: string;
@@ -89,17 +98,26 @@ interface LockRecord {
   scheme: "exact" | "upto";
   resourceUrl: string;
   tool: string;
-  state: "active" | "held" | "settling" | "releasing" | "settled" | "released" | "expired";
+  state: "active" | "held" | "settling" | "releasing" | "release_failed" |
+    "settled" | "released" | "expired";
   expiresAtMs: number;
   createdAtMs: number;
   accountantReservation: Reservation;
   sessionId: string | null;
+  /** Funds owner; differs from payer only for an implicit session key. */
+  agent: string;
+  /** Earlier of the session policy expiry and the gateway proof expiry. */
+  sessionProofExpiresAtMs: number | null;
   approvalId: string | null;
   settlement: SettlementResponse | null;
   idempotencyKeyHash: string | null;
   nonce: { from: string; nonce: string } | null;
   payload: PaymentPayload;
   requirements: Accepts;
+  ledgerReleased: boolean;
+  accountantReleased: boolean;
+  sessionRefunded: boolean;
+  nonceReleased: boolean;
 }
 
 export function createGateway(deps: GatewayDeps = {}): Gateway {
@@ -167,6 +185,18 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     return { kind: "blocked", reasons: [reason] };
   }
 
+  /** Recheck the policy attached to an existing lock without charging it again. */
+  function sessionDenialForLock(lock: LockRecord, now = Date.now()): string | null {
+    if (!lock.sessionId) return null;
+    const record = sessions.get(lock.sessionId);
+    if (!record) return "SESSION_NOT_FOUND";
+    if (record.revoked) return "SESSION_REVOKED";
+    if (now >= record.expiresAt ||
+        (lock.sessionProofExpiresAtMs !== null && now >= lock.sessionProofExpiresAtMs))
+      return "SESSION_EXPIRED";
+    return null;
+  }
+
   const SESSION_CHAIN_REASONS = [
     "SESSION_OK", "SESSION_NOT_FOUND", "SESSION_REVOKED", "SESSION_EXPIRED",
     "SESSION_AGENT_MISMATCH", "SESSION_SELLER_NOT_ALLOWED",
@@ -174,21 +204,50 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     "SESSION_SPEND_LIMIT_EXCEEDED",
   ];
 
-  /** Release a lock exactly once: ledger refund + cap/session/nonce refunds. */
+  /**
+   * Release a lock exactly once: ledger refund + cap/session/nonce refunds.
+   * A backend release failure is deliberately not treated as a successful
+   * refund. Local accounting stays reserved and the lock enters
+   * release_failed so a retry or the sweeper can finish the operation.
+   */
   async function releaseLock(lock: LockRecord, reason: string,
                              correlationId: string): Promise<void> {
-    if (lock.state !== "active" && lock.state !== "held") return;
-    const wasExpired = reason === "expired";
+    if (lock.state !== "active" && lock.state !== "held" &&
+        lock.state !== "release_failed") return;
+    const wasExpired = reason === "expired" ||
+      (reason === "release_retry" && Date.now() >= lock.expiresAtMs);
     lock.state = "releasing";
-    try { await ledger.releaseReservation(lock.lockId); }
-    catch (e) {
+    const fail = (e: unknown): never => {
+      lock.state = "release_failed";
       if (!cfg.quiet) console.error(JSON.stringify({ service: "gateway",
         correlationId, event: "lock-release-failed", lockId: lock.lockId,
         detail: e instanceof Error ? e.message : String(e) }));
+      metrics.inc("aegis_locks_total", { result: "release_failed", reason });
+      telemetry.broadcast("payment.lock_release_failed", correlationId, {
+        lockId: lock.lockId, payer: lock.payer,
+        amountAtomic: lock.amountAtomic.toString(), reason });
+      throw new LockReleaseError(lock.lockId, e);
+    };
+    try {
+      if (!lock.ledgerReleased) {
+        await ledger.releaseReservation(lock.lockId);
+        lock.ledgerReleased = true;
+      }
+      if (!lock.accountantReleased) {
+        await accountant.release(lock.accountantReservation);
+        lock.accountantReleased = true;
+      }
+      if (lock.sessionId && !lock.sessionRefunded) {
+        sessions.refund(lock.sessionId, lock.amountAtomic);
+        lock.sessionRefunded = true;
+      }
+      if (lock.nonce && !lock.nonceReleased) {
+        nonces.release(lock.nonce.from, lock.nonce.nonce);
+        lock.nonceReleased = true;
+      }
+    } catch (e) {
+      return fail(e);
     }
-    await accountant.release(lock.accountantReservation).catch(() => undefined);
-    if (lock.sessionId) sessions.refund(lock.sessionId, lock.amountAtomic);
-    if (lock.nonce) nonces.release(lock.nonce.from, lock.nonce.nonce);
     lock.state = wasExpired ? "expired" : "released";
     metrics.inc("aegis_locks_total", { result: wasExpired ? "expired" : "released", reason });
     telemetry.broadcast("payment.lock_released", correlationId, {
@@ -214,6 +273,20 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
   ): Promise<LockOutcome> {
     const fingerprint = paymentFingerprint(payload, requirements);
     const existing = locksByFingerprint.get(fingerprint);
+    if (existing?.state === "releasing") {
+      return Promise.resolve({ kind: "invalid", reasons: ["LOCK_RELEASE_IN_PROGRESS"],
+        message: "fund lock release is already in progress", payer: existing.payer });
+    }
+    if (existing?.state === "release_failed") {
+      const finish = () => ({ kind: "invalid" as const, reasons: ["LOCK_RELEASED"],
+        message: "fund lock was released", payer: existing.payer });
+      // A retry finishes the refund before creating a new lock. During
+      // /settle it must never create a replacement payment.
+      return releaseLock(existing, "release_retry", correlationId).then(() => {
+        if (opts.settleExistingOnly) return finish();
+        return getOrCreateLock(requirements, payload, correlationId, resourceUrl, opts);
+      });
+    }
     if (opts.settleExistingOnly && existing &&
         (existing.state === "released" || existing.state === "expired" ||
          (existing.state === "active" && Date.now() >= existing.expiresAtMs))) {
@@ -246,6 +319,18 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
       if (opts.session?.sessionId && existing.sessionId !== opts.session.sessionId)
         return Promise.resolve(sessionDenied(correlationId, "SESSION_SCOPE_ESCALATION",
           { payer: existing.payer, lockId: existing.lockId }));
+      // A settled lock is only an idempotent response replay. Active/held
+      // locks must not remain verifiable after their session is revoked.
+      if (existing.state !== "settled") {
+        const denial = sessionDenialForLock(existing);
+        if (denial) {
+          const denied = sessionDenied(correlationId, denial,
+            { payer: existing.payer, tool: existing.tool, sessionId: existing.sessionId });
+          if (existing.state === "active" || existing.state === "held")
+            return releaseLock(existing, "session_denied", correlationId).then(() => denied);
+          return Promise.resolve(denied);
+        }
+      }
       return Promise.resolve({ kind: "locked", lock: existing });
     }
     const inFlight = lockCreations.get(fingerprint);
@@ -303,6 +388,8 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
       return sessionDenied(correlationId, "SESSION_SCOPE_ESCALATION", { payer, tool });
     let sessionRecord: SessionKeyRecord | null = null;
     let sessionAgent = payer;
+    let implicitSession = false;
+    let sessionPaymentSignature: string | undefined;
     if (sessionCtx.sessionId) {
       sessionRecord = sessions.get(sessionCtx.sessionId);
       if (!sessionRecord)
@@ -319,16 +406,42 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
           { payer, tool, sessionId: sessionRecord.id });
     } else {
       // A payment signed directly by a registered session key is a
-      // session-key payment even without the session headers.
+      // session-key payment even without the session headers. The session
+      // key is the signer, never the funds owner.
       const implicit = sessions.findBySessionKey(payer);
-      if (implicit) { sessionRecord = implicit; sessionAgent = implicit.agent; }
-      else if (cfg.sessionKeyRequired)
+      if (implicit) {
+        if (requirements.scheme !== "exact" || !("authorization" in payload.payload))
+          return sessionDenied(correlationId, "SESSION_PROOF_INVALID", { payer, tool });
+        sessionRecord = implicit;
+        sessionAgent = implicit.agent;
+        implicitSession = true;
+        if (cfg.settlementMode === "chain") {
+          // reserveSessionPayment has its own EIP-712 struct and consumes an
+          // on-chain nonce. Reusing the USDC signature here would either
+          // fail closed or, worse, spend the wrong account.
+          const authorization = payload.payload.authorization;
+          const signature = sessionCtx.sessionPaymentSignature ?? sessionCtx.sessionSignature;
+          const validBefore = sessionCtx.sessionValidBefore ?? Number(authorization.validBefore);
+          const proofOk = !!sessionRecord.onChainId && !!signature &&
+            validBefore === Number(authorization.validBefore) && verifySessionPayment(cfg, {
+              agent: sessionAgent, sessionId: sessionRecord.onChainId,
+              seller: requirements.payTo, amountAtomic, tool, validBefore,
+              nonce: authorization.nonce, sessionKey: sessionRecord.sessionKey, signature,
+            });
+          if (!proofOk)
+            return sessionDenied(correlationId, "SESSION_PROOF_INVALID",
+              { payer, tool, sessionId: sessionRecord.id });
+          sessionPaymentSignature = signature;
+        }
+      } else if (cfg.sessionKeyRequired)
         return sessionDenied(correlationId, "SESSION_REQUIRED", { payer, tool });
     }
 
     // Graph-engine pre-flight (fail-closed unless configured otherwise).
+    // Session-key signatures authorize a policy, not a different agent's
+    // graph identity or spending caps.
     const graph = await graphCheck({
-      agent: payer, seller: requirements.payTo,
+      agent: sessionAgent, seller: requirements.payTo,
       amountAtomic: amountAtomic.toString(), resourceUrl, correlationId });
     if (!graph.allowed)
       return { kind: "blocked",
@@ -373,8 +486,21 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     const refundSession = () => {
       if (sessionRecord) sessions.refund(sessionRecord.id, amountAtomic);
     };
+    const implicitProofExpiryMs = implicitSession && "authorization" in payload.payload
+      ? Number(payload.payload.authorization.validBefore) * 1000
+      : Number.POSITIVE_INFINITY;
+    const sessionExpiryCapMs = sessionRecord
+      ? Math.min(sessionRecord.expiresAt,
+          sessionCtx.sessionValidBefore === undefined
+            ? implicitProofExpiryMs : sessionCtx.sessionValidBefore * 1000)
+      : null;
+    if (sessionExpiryCapMs !== null && Date.now() >= sessionExpiryCapMs) {
+      refundSession();
+      return sessionDenied(correlationId, "SESSION_EXPIRED",
+        { payer, tool, sessionId: sessionRecord?.id });
+    }
 
-    const reserve = await accountant.reserve(payer, Number(amountAtomic));
+    const reserve = await accountant.reserve(sessionAgent, Number(amountAtomic));
     if (!reserve.ok) { refundSession(); return { kind: "blocked", reasons: reserve.reasons }; }
 
     let consumedNonce: { from: string; nonce: string } | null = null;
@@ -407,9 +533,11 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     // (HITL) locks are the explicit exception — the approval window is
     // bounded by hitlTtlMs and the authorization validBefore instead.
     const timeoutCapMs = Math.max(1000, requirements.maxTimeoutSeconds * 1000);
-    const ttlMs = hitlReason
+    let ttlMs = hitlReason
       ? Math.min(cfg.hitlTtlMs + cfg.paymentLockTtlMs, validityCapMs)
       : Math.min(cfg.paymentLockTtlMs, validityCapMs, timeoutCapMs);
+    if (sessionExpiryCapMs !== null)
+      ttlMs = Math.min(ttlMs, Math.max(1, sessionExpiryCapMs - Date.now()));
     const hitlWindowMs = hitlReason
       ? Math.min(cfg.hitlTtlMs,
           Math.max(1000, ttlMs - Math.min(cfg.paymentLockTtlMs, Math.floor(ttlMs / 2))))
@@ -417,9 +545,11 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     let reserved;
     try {
       reserved = await ledger.reservePayment({
-        scheme: requirements.scheme, agent: payer, seller: requirements.payTo,
+        scheme: requirements.scheme, agent: sessionAgent, seller: requirements.payTo,
         amountAtomic, ttlMs, paymentRef: "0x" + fingerprint,
         hold: hitlReason !== null,
+        sessionVaultBalance: implicitSession,
+        sessionPaymentSignature,
         authorization: "authorization" in payload.payload
           ? payload.payload.authorization : undefined,
         voucher: "voucher" in payload.payload ? payload.payload.voucher : undefined,
@@ -439,15 +569,24 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
       return { kind: "invalid", reasons: [code], message: "fund lock failed", payer };
     }
 
+    const lockCreatedAtMs = Date.now();
     const lock: LockRecord = {
-      lockId: reserved.lockId, fingerprint, payer, seller: requirements.payTo,
-      amountAtomic, scheme: requirements.scheme, resourceUrl, tool,
+      lockId: reserved.lockId, fingerprint, payer, agent: sessionAgent,
+      seller: requirements.payTo, amountAtomic, scheme: requirements.scheme, resourceUrl, tool,
       state: hitlReason ? "held" : "active",
-      expiresAtMs: Date.now() + ttlMs, createdAtMs: Date.now(),
+      // The TTL was calculated earlier (and the ledger reservation is
+      // asynchronous), so cap the final timestamp as well. Otherwise a
+      // few milliseconds of elapsed time can outlive the signed proof.
+      expiresAtMs: Math.min(
+        lockCreatedAtMs + ttlMs, sessionExpiryCapMs ?? Number.POSITIVE_INFINITY),
+      createdAtMs: lockCreatedAtMs,
       accountantReservation: reserve.reservation,
-      sessionId: sessionRecord?.id ?? null, approvalId: null, settlement: null,
+      sessionId: sessionRecord?.id ?? null,
+      sessionProofExpiresAtMs: sessionExpiryCapMs, approvalId: null, settlement: null,
       idempotencyKeyHash: opts.idempotencyKeyHash ?? null,
       nonce: consumedNonce, payload, requirements,
+      ledgerReleased: false, accountantReleased: false,
+      sessionRefunded: false, nonceReleased: false,
     };
     locksByFingerprint.set(fingerprint, lock);
     locksById.set(lock.lockId, lock);
@@ -481,12 +620,24 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
   async function settleLock(lock: LockRecord, correlationId: string): Promise<ProcessResult> {
     if (lock.state === "settled" && lock.settlement)
       return { outcome: "settled", settlement: lock.settlement, lockId: lock.lockId };
+    if (lock.state === "active" || lock.state === "held") {
+      const denial = sessionDenialForLock(lock);
+      if (denial) {
+        sessionDenied(correlationId, denial,
+          { payer: lock.payer, tool: lock.tool, sessionId: lock.sessionId });
+        await releaseLock(lock, "session_denied", correlationId);
+        return { outcome: "blocked", reasons: [denial] };
+      }
+    }
     if (lock.state === "held" && lock.approvalId) {
       const entry = hitl.get(lock.approvalId);
       return { outcome: "pending", approvalId: lock.approvalId, lockId: lock.lockId,
                expiresAt: new Date(entry?.expiresAt ?? lock.expiresAtMs).toISOString(),
                payer: lock.payer, amountAtomic: lock.amountAtomic.toString() };
     }
+    if (lock.state === "releasing" || lock.state === "release_failed")
+      return { outcome: "invalid", reasons: ["LOCK_RELEASE_IN_PROGRESS"],
+               message: `lock release is ${lock.state}`, payer: lock.payer };
     if (lock.state !== "active")
       return { outcome: "invalid",
                reasons: [lock.state === "expired" ? "LOCK_EXPIRED"
@@ -499,7 +650,7 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     }
     // Synchronous claim: a concurrent settle observes "settling".
     lock.state = "settling";
-    if (accountant.isFrozen(lock.payer)) {
+    if (accountant.isFrozen(lock.agent)) {
       lock.state = "active";
       await releaseLock(lock, "agent_frozen", correlationId);
       return { outcome: "blocked", reasons: ["AGENT_FROZEN"] };
@@ -607,7 +758,8 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     const authValidBeforeSec = "authorization" in lock.payload.payload
       ? Number(lock.payload.payload.authorization.validBefore)
       : Number(lock.payload.payload.voucher.validBefore);
-    const expiryCapMs = authValidBeforeSec * 1000 - 5_000;
+    const expiryCapMs = Math.min(authValidBeforeSec * 1000 - 5_000,
+      lock.sessionProofExpiresAtMs ?? Number.POSITIVE_INFINITY);
     lock.expiresAtMs = Math.min(
       Math.max(lock.expiresAtMs, Date.now() + cfg.paymentLockTtlMs), expiryCapMs);
     const result = await settleLock(lock, correlationId);
@@ -640,9 +792,16 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
       if (entry.expiresAt <= now)
         await rejectHitl(entry, "system", "approval window expired",
                          entry.correlationId, true);
-    for (const lock of [...locksById.values()])
-      if ((lock.state === "active" || lock.state === "held") && lock.expiresAtMs <= now)
-        await releaseLock(lock, "expired", "sweeper");
+    for (const lock of [...locksById.values()]) {
+      if (lock.state === "release_failed") {
+        try { await releaseLock(lock, "release_retry", "sweeper"); }
+        catch { /* releaseLock records the failure; retry on a later sweep. */ }
+      } else if ((lock.state === "active" || lock.state === "held") &&
+                 lock.expiresAtMs <= now) {
+        try { await releaseLock(lock, "expired", "sweeper"); }
+        catch { /* Keep the failed lock for the next retry. */ }
+      }
+    }
     // Bound lock-record memory: drop terminal records past the idempotency
     // horizon (settled records must outlive replay checks within it).
     for (const [fp, lock] of locksByFingerprint)
@@ -652,7 +811,12 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
         locksById.delete(lock.lockId);
       }
   }
-  const sweeper = setInterval(() => { void sweepExpired(); }, cfg.hitlSweepMs);
+  const sweeper = setInterval(() => {
+    void sweepExpired().catch((e) => {
+      if (!cfg.quiet) console.error(JSON.stringify({ service: "gateway",
+        event: "sweeper-failed", detail: e instanceof Error ? e.message : String(e) }));
+    });
+  }, cfg.hitlSweepMs);
   sweeper.unref?.();
 
 
@@ -711,7 +875,7 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Access-Control-Allow-Headers",
         "content-type,x-admin-token,x-correlation-id,PAYMENT-SIGNATURE,Prefer," +
-        "Idempotency-Key,x-session-id,x-session-signature,x-session-valid-before," +
+        "Idempotency-Key,x-session-id,x-session-signature,x-session-payment-signature,x-session-valid-before," +
         "x-approver-id,x-approver-token");
       res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
       res.setHeader("Access-Control-Expose-Headers",
@@ -783,10 +947,13 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
       (typeof body?.sessionId === "string" ? body.sessionId : undefined);
     const sessionSignature = (req.headers["x-session-signature"] as string | undefined) ??
       (typeof body?.sessionSignature === "string" ? body.sessionSignature : undefined);
+    const sessionPaymentSignature =
+      (req.headers["x-session-payment-signature"] as string | undefined) ??
+      (typeof body?.sessionPaymentSignature === "string" ? body.sessionPaymentSignature : undefined);
     const rawValidBefore = req.headers["x-session-valid-before"] ?? body?.sessionValidBefore;
     const sessionValidBefore = rawValidBefore !== undefined
       ? Number(rawValidBefore) : undefined;
-    return { sessionId, sessionSignature,
+    return { sessionId, sessionSignature, sessionPaymentSignature,
              sessionValidBefore: Number.isFinite(sessionValidBefore)
                ? sessionValidBefore : undefined,
              escalationAttempt };
@@ -1246,7 +1413,7 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
       counters: metrics.snapshot(),
       noncesUsed: nonces.size,
       locks: [...locksById.values()].map(l => ({
-        lockId: l.lockId, payer: l.payer, seller: l.seller,
+        lockId: l.lockId, payer: l.payer, agent: l.agent, seller: l.seller,
         amountAtomic: l.amountAtomic.toString(), scheme: l.scheme,
         state: l.state, tool: l.tool, sessionId: l.sessionId,
         approvalId: l.approvalId,
@@ -1366,12 +1533,12 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     res.json({ sessions: sessions.list(agent).map(publicSession) });
   });
   app.get("/admin/session-keys/:id", adminOnly, (req, res) => {
-    const record = sessions.get(req.params.id);
+    const record = sessions.get(String(req.params.id));
     if (!record) { res.status(404).json({ error: "SESSION_NOT_FOUND" }); return; }
     res.json(publicSession(record));
   });
   const revokeSession = async (req: Request, res: Response) => {
-    const record = sessions.get(req.params.id);
+    const record = sessions.get(String(req.params.id));
     if (!record) { res.status(404).json({ error: "SESSION_NOT_FOUND" }); return; }
     // Local revocation first (instant, fail-closed), then the chain mirror.
     const newlyRevoked = sessions.revoke(record.id);
@@ -1405,12 +1572,12 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     res.json({ audit: hitl.auditEntries() });
   });
   app.get("/admin/approvals/:id", adminOnly, (req, res) => {
-    const entry = hitl.get(req.params.id);
+    const entry = hitl.get(String(req.params.id));
     if (!entry) { res.status(404).json({ error: "APPROVAL_NOT_FOUND" }); return; }
     res.json(publicHitl(entry));
   });
   app.post("/admin/approvals/:id/approve", approverOnly, async (req, res) => {
-    const entry = hitl.get(req.params.id);
+    const entry = hitl.get(String(req.params.id));
     if (!entry) { res.status(404).json({ error: "APPROVAL_NOT_FOUND" }); return; }
     const reason = typeof req.body?.reason === "string" ? req.body.reason.slice(0, 512) : null;
     const decided = await approveHitl(entry, approverId(req), reason, cid(req));
@@ -1422,7 +1589,7 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
     res.json(publicHitl(decided));
   });
   app.post("/admin/approvals/:id/reject", approverOnly, async (req, res) => {
-    const entry = hitl.get(req.params.id);
+    const entry = hitl.get(String(req.params.id));
     if (!entry) { res.status(404).json({ error: "APPROVAL_NOT_FOUND" }); return; }
     const reason = typeof req.body?.reason === "string" ? req.body.reason.slice(0, 512) : null;
     const decided = await rejectHitl(entry, approverId(req), reason, cid(req));
@@ -1517,7 +1684,10 @@ export function createGateway(deps: GatewayDeps = {}): Gateway {
            res: Response, _next: NextFunction) => {
     if (!cfg.quiet) console.error(JSON.stringify({ service: "gateway",
       correlationId: cid(req), event: "request-error", detail: err.message }));
-    if (err.type === "entity.too.large") {
+    if (err instanceof LockReleaseError) {
+      res.status(502).json({ error: "LOCK_RELEASE_FAILED", lockId: err.lockId,
+                             correlationId: cid(req) });
+    } else if (err.type === "entity.too.large") {
       res.status(413).json({ error: "PAYLOAD_TOO_LARGE", correlationId: cid(req) });
     } else if (err.status === 400 || err instanceof SyntaxError) {
       res.status(400).json({ error: "BAD_REQUEST", message: "malformed request body",

@@ -8,6 +8,7 @@ full-range diff. Prints JSON.
 Usage: .venv/bin/python scripts/benchmark_timeline.py [--nodes 1000]
        [--events 5000] [--seed 42]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -20,10 +21,10 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient
 
-from app import stress  # noqa: E402
-from app.main import create_app  # noqa: E402
+from app import stress
+from app.main import create_app
 
 ADMIN = {"x-admin-token": os.environ.get("ADMIN_TOKEN", "aegis-dev-admin-token")}
 
@@ -43,9 +44,13 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory() as tmp:
         client = TestClient(create_app(os.path.join(tmp, "bench.db")))
-        seed_resp, seed_ms = _timed(lambda: client.post(
-            "/stress/seed", headers=ADMIN,
-            json={"nodes": args.nodes, "events": args.events, "seed": args.seed}))
+        seed_resp, seed_ms = _timed(
+            lambda: client.post(
+                "/stress/seed",
+                headers=ADMIN,
+                json={"nodes": args.nodes, "events": args.events, "seed": args.seed},
+            )
+        )
         seed_resp.raise_for_status()
         seeded = seed_resp.json()
 
@@ -59,11 +64,13 @@ def main() -> None:
         for label, at in instants.items():
             params = {"at": int(at * 1000)}
             cold, cold_ms = _timed(
-                lambda p=params: client.get("/timeline/snapshot", params=p).json())
+                lambda p=params: client.get("/timeline/snapshot", params=p).json()
+            )
             cached_ms = []
             for _ in range(5):
                 _, ms = _timed(
-                    lambda p=params: client.get("/timeline/snapshot", params=p).json())
+                    lambda p=params: client.get("/timeline/snapshot", params=p).json()
+                )
                 cached_ms.append(ms)
             snapshots[label] = {
                 "counts": cold["counts"],
@@ -71,30 +78,38 @@ def main() -> None:
                 "cachedMedianMs": round(statistics.median(cached_ms), 2),
             }
 
-        diff_params = {"from": int(instants["beforeRing"] * 1000),
-                       "to": int(instants["after"] * 1000)}
+        diff_params = {
+            "from": int(instants["beforeRing"] * 1000),
+            "to": int(instants["after"] * 1000),
+        }
         diff, diff_ms = _timed(
-            lambda: client.get("/timeline/diff", params=diff_params).json())
+            lambda: client.get("/timeline/diff", params=diff_params).json()
+        )
         events, events_ms = _timed(
-            lambda: client.get("/timeline/events",
-                               params={"limit": 1000}).json())
+            lambda: client.get("/timeline/events", params={"limit": 1000}).json()
+        )
 
-    print(json.dumps({
-        "seeded": {k: seeded[k] for k in
-                   ("nodes", "edges", "events", "sybilRings")},
-        "seedMs": round(seed_ms, 2),
-        "snapshots": snapshots,
-        "diffBeforeToAfter": {
-            "ms": round(diff_ms, 2),
-            "addedNodes": len(diff["addedNodes"]),
-            "addedEdges": len(diff["addedEdges"]),
-            "trustDeltas": len(diff["trustDeltas"]),
-            "newContradictions": len(diff["newContradictions"]),
-            "newSybilClusters": len(diff["newSybilClusters"]),
-        },
-        "eventsPage1000": {"ms": round(events_ms, 2),
-                           "total": events["total"]},
-    }, indent=2))
+    print(
+        json.dumps(
+            {
+                "seeded": {
+                    k: seeded[k] for k in ("nodes", "edges", "events", "sybilRings")
+                },
+                "seedMs": round(seed_ms, 2),
+                "snapshots": snapshots,
+                "diffBeforeToAfter": {
+                    "ms": round(diff_ms, 2),
+                    "addedNodes": len(diff["addedNodes"]),
+                    "addedEdges": len(diff["addedEdges"]),
+                    "trustDeltas": len(diff["trustDeltas"]),
+                    "newContradictions": len(diff["newContradictions"]),
+                    "newSybilClusters": len(diff["newSybilClusters"]),
+                },
+                "eventsPage1000": {"ms": round(events_ms, 2), "total": events["total"]},
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

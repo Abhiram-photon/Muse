@@ -22,8 +22,11 @@ const env = (import.meta as unknown as { env?: Record<string, string | undefined
 // ports, well-known dev tokens). Production needs a backend-for-frontend
 // with real session auth; never bake a real ADMIN_TOKEN into a bundle.
 export const defaultConfig: ApiConfig = {
-  gatewayUrl: (env.VITE_GATEWAY_URL || 'http://localhost:4021').replace(/\/$/, ''),
-  graphUrl: (env.VITE_GRAPH_URL || 'http://localhost:8000').replace(/\/$/, ''),
+  // Same-origin reverse proxies keep the browser independent of the
+  // sandbox/host port mapping. Explicit VITE_* URLs remain supported for
+  // legacy deployments.
+  gatewayUrl: (env.VITE_GATEWAY_URL || '/gateway').replace(/\/$/, ''),
+  graphUrl: (env.VITE_GRAPH_URL || '/graph-engine').replace(/\/$/, ''),
   adminToken: env.VITE_ADMIN_TOKEN || 'aegis-dev-admin-token',
   telemetryToken: env.VITE_TELEMETRY_TOKEN || 'aegis-dev-telemetry-token',
 };

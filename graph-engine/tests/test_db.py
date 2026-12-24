@@ -17,8 +17,12 @@ def test_node_edge_crud_and_merge(store):
 
 
 def test_fts_search_prefix_and_sync(store):
-    store.upsert_node("agent:0xabc", "Agent", "Market Alpha Agent",
-                      {"endpoint": "https://api.example.com"})
+    store.upsert_node(
+        "agent:0xabc",
+        "Agent",
+        "Market Alpha Agent",
+        {"endpoint": "https://api.example.com"},
+    )
     store.upsert_node("seller:0xdef", "Seller", "Beta Shop", {})
     results = store.search("mark")  # prefix matching
     assert [r["id"] for r in results] == ["agent:0xabc"]
@@ -36,8 +40,8 @@ def test_fts_injection_attempts_are_inert(store):
     store.upsert_node("seller:0xdef", "Seller", "Shop", {})
     attacks = [
         '"; DROP TABLE nodes; --',
-        "alice OR shop",           # OR must not widen results
-        "label:alice",             # column filter syntax
+        "alice OR shop",  # OR must not widen results
+        "label:alice",  # column filter syntax
         "NEAR(alice shop)",
         '"alice" *',
         "alice) OR (shop",
@@ -65,12 +69,23 @@ def test_parameterized_queries_resist_sql_injection(store):
 
 def test_velocity_windows(store):
     import time
+
     now = time.time()
     for i in range(5):
-        store.add_event("guardrail_attempt", agent="0xaaa", seller="0xbbb",
-                        amount_atomic=2000, ts=now - i)
-    store.add_event("guardrail_attempt", agent="0xaaa", seller="0xbbb",
-                    amount_atomic=2000, ts=now - 7200)
+        store.add_event(
+            "guardrail_attempt",
+            agent="0xaaa",
+            seller="0xbbb",
+            amount_atomic=2000,
+            ts=now - i,
+        )
+    store.add_event(
+        "guardrail_attempt",
+        agent="0xaaa",
+        seller="0xbbb",
+        amount_atomic=2000,
+        ts=now - 7200,
+    )
     v = store.velocity("0xaaa", "0xbbb", now)
     assert v["attempts_60s"] == 5
     assert v["pair_60s"] == 5

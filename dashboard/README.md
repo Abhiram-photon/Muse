@@ -2,10 +2,13 @@
 
 React + TypeScript + Vite + Tailwind v3 + D3 command center. Port **5173**.
 
-Talks from the browser to the gateway (`VITE_GATEWAY_URL`, default
-`http://localhost:4021`, REST + `ws://…/ws/telemetry?token=…`) and the
-graph-engine (`VITE_GRAPH_URL`, default `http://localhost:8000`). Dev-default
-tokens: `VITE_TELEMETRY_TOKEN=aegis-dev-telemetry-token`,
+By default the browser uses same-origin `/gateway` and `/graph-engine`
+prefixes. Vite dev/preview proxies forward them to loopback ports 4021 and
+8000; nginx in Compose forwards them to the `gateway` and `graph-engine`
+services. Explicit absolute `VITE_GATEWAY_URL` and `VITE_GRAPH_URL` values
+remain supported for legacy deployments. Telemetry uses the
+`Sec-WebSocket-Protocol: aegis-telemetry.<base64url(token)>` mechanism, not a
+token in the URL. Dev-default tokens: `VITE_TELEMETRY_TOKEN=aegis-dev-telemetry-token`,
 `VITE_ADMIN_TOKEN=aegis-dev-admin-token` (sent as `x-admin-token`).
 
 Panels: Graph (Web-Worker D3 force layout + canvas render, FTS search, type

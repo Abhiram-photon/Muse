@@ -409,3 +409,47 @@ export function verifySessionProof(
     return eqAddr(recovered, input.sessionKey);
   } catch { return false; }
 }
+
+// Direct session-key payments use the vault's own SessionPayment struct. This
+// is deliberately distinct from the gateway fingerprint proof above: the
+// on-chain function consumes a single-use nonce and spends the registered
+// agent's vault balance, so the signature must bind that exact struct.
+export const SESSION_PAYMENT_TYPES = {
+  SessionPayment: [
+    { name: "agent", type: "address" }, { name: "sessionId", type: "uint256" },
+    { name: "seller", type: "address" }, { name: "amount", type: "uint256" },
+    { name: "toolHash", type: "bytes32" }, { name: "validBefore", type: "uint256" },
+    { name: "nonce", type: "bytes32" },
+  ],
+};
+export interface SessionPaymentProofInput {
+  agent: string; sessionId: string | bigint; seller: string; amountAtomic: bigint;
+  tool: string; validBefore: number | bigint; nonce: string;
+}
+const sessionPaymentValue = (i: SessionPaymentProofInput) => ({
+  agent: i.agent,
+  sessionId: BigInt(i.sessionId),
+  seller: i.seller,
+  amount: i.amountAtomic,
+  toolHash: toolHashOf(i.tool),
+  validBefore: BigInt(i.validBefore),
+  nonce: i.nonce,
+});
+export async function signSessionPayment(
+  wallet: Signer, cfg: GatewayConfig, input: SessionPaymentProofInput,
+): Promise<string> {
+  return wallet.signTypedData(voucherDomain(cfg), SESSION_PAYMENT_TYPES,
+    sessionPaymentValue(input));
+}
+export function verifySessionPayment(
+  cfg: GatewayConfig,
+  input: SessionPaymentProofInput & { sessionKey: string; signature: string },
+): boolean {
+  if (!/^0x[0-9a-fA-F]{130}$/.test(input.signature)) return false;
+  if (isMalleable(input.signature)) return false;
+  try {
+    const recovered = verifyTypedData(voucherDomain(cfg), SESSION_PAYMENT_TYPES,
+      sessionPaymentValue(input), input.signature);
+    return eqAddr(recovered, input.sessionKey);
+  } catch { return false; }
+}

@@ -17,7 +17,8 @@ export type TelemetryType =
   | "payment.required" | "payment.verified" | "payment.settled"
   | "guardrail.blocked" | "voucher.accumulated" | "batch.settled"
   | "agent.frozen" | "agent.unfrozen" | "chaos.report"
-  | "payment.locked" | "payment.lock_released" | "session.denied"
+  | "payment.locked" | "payment.lock_released" | "payment.lock_release_failed"
+  | "session.denied"
   | "session.issued" | "session.revoked"
   | "hitl.pending" | "hitl.approved" | "hitl.rejected" | "hitl.timeout"
   | "idempotency.conflict";

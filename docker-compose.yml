@@ -183,10 +183,10 @@ services:
     build:
       context: ./dashboard
       args:
-        # Browser-side URLs (baked into the bundle): host-published ports,
-        # NOT compose service names.
-        VITE_GATEWAY_URL: "${VITE_GATEWAY_URL:-http://localhost:4021}"
-        VITE_GRAPH_URL: "${VITE_GRAPH_URL:-http://localhost:8000}"
+        # Same-origin prefixes are proxied by the dashboard's nginx to the
+        # Compose services; no host-specific API URL enters the bundle.
+        VITE_GATEWAY_URL: "${VITE_GATEWAY_URL:-/gateway}"
+        VITE_GRAPH_URL: "${VITE_GRAPH_URL:-/graph-engine}"
         VITE_TELEMETRY_TOKEN: "${VITE_TELEMETRY_TOKEN:-aegis-dev-telemetry-token}"
         VITE_ADMIN_TOKEN: "${VITE_ADMIN_TOKEN:-aegis-dev-admin-token}"
     image: aegisgraph/dashboard:latest

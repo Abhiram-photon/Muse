@@ -4,10 +4,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# Browser-side URLs: these are baked into the bundle at build time and must
-# point at host-published ports, not compose service names.
-ARG VITE_GATEWAY_URL=http://localhost:4021
-ARG VITE_GRAPH_URL=http://localhost:8000
+# Default to same-origin reverse-proxy prefixes. Explicit legacy absolute
+# URLs can still be supplied at build time for specialized deployments.
+ARG VITE_GATEWAY_URL=/gateway
+ARG VITE_GRAPH_URL=/graph-engine
 ARG VITE_TELEMETRY_TOKEN=aegis-dev-telemetry-token
 ARG VITE_ADMIN_TOKEN=aegis-dev-admin-token
 ENV VITE_GATEWAY_URL=$VITE_GATEWAY_URL \

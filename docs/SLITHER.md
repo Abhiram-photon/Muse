@@ -20,10 +20,11 @@ together with `optimizer_runs = 1`) traded those for 2
 `missing-zero-check` false positives and 1 extra `timestamp` result on
 the helper itself, so the recount is again **37 results, each justified
 below**. No high-severity detector fired;
-CI (`.github/workflows/ci.yml`) fails on any high finding. The earlier
-"12 informational" figure in `SECURITY_AUDIT.md`/README predates the
-Stage 2 vault surface (reservations, session keys, HITL) and is
-superseded by this document.
+CI (`.github/workflows/ci.yml`) is configured to fail on any high finding.
+The earlier "12 informational" figure predates the Stage 2 vault surface
+(reservations, session keys, HITL) and is superseded by this document.
+This is a historical run; the final execution-only verification does not
+claim a new Slither or CI run.
 
 ## incorrect-equality (4) — sentinel checks, not balance equality
 

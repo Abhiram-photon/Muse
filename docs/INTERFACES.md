@@ -268,9 +268,13 @@ Key signatures (exact):
   only operator or agent-owner roles as documented per function.
 
 ## Dashboard
-React+TS+Vite+Tailwind+D3. Env `VITE_GATEWAY_URL` (default
-`http://localhost:4021`), `VITE_GRAPH_URL` (default `http://localhost:8000`),
-`VITE_TELEMETRY_TOKEN`, `VITE_ADMIN_TOKEN` (dev defaults matching above).
+React+TS+Vite+Tailwind+D3. Browser API URLs default to same-origin
+`/gateway` and `/graph-engine`; explicit `VITE_GATEWAY_URL` and
+`VITE_GRAPH_URL` absolute URLs remain supported for legacy deployments.
+Vite dev/preview proxies target loopback ports 4021/8000, while Compose
+nginx proxies to `gateway:4021` and `graph-engine:8000`. Telemetry tokens
+use `Sec-WebSocket-Protocol`, never a URL query parameter. `VITE_TELEMETRY_TOKEN`
+and `VITE_ADMIN_TOKEN` use the dev defaults matching above.
 Panels: Graph (canvas+worker force layout, search via graph-engine FTS,
 type filters, Sybil hull toggle, click node → detail + path highlight),
 Contradictions (diff inspector + Apply Self-Heal), Telemetry (live WS wire

@@ -109,9 +109,11 @@ repo root: `cd gateway && npm run simulate -- <normal|rogue-loop|rogue-injection
 - **Price spike is blocked client-side first** (`PRICE_SPIKE_CLIENT_REJECTED`):
   the client price guard refuses the $45 quote before signing; the per-tx cap
   is the second line. Narrate it that way (Beat 3 does).
-- **Tests:** contracts 67/67, gateway 73/73, graph-engine 72/72, dashboard
-  54/54 (266 total), CI per layer in `.github/workflows/ci.yml` (Foundry +
-  Slither, Node typecheck/build/vitest, Python pytest, Docker image builds).
+- **Tests (local execution-only, 2026-12-24):** contracts 70/70 (temporary
+  Forge 1.7.1/solc 0.8.39), gateway 84/84, graph-engine 79/79, dashboard
+  55/55 (288 total). CI is configured per layer in `.github/workflows/ci.yml`
+  (Foundry + Slither, Node typecheck/build/vitest, Python pytest, Docker image
+  builds), but target CI/Docker builds were not run in this sandbox.
 
 ### Between takes
 

@@ -7,9 +7,17 @@ def _scan_kinds(store):
 
 
 def test_policy_contract_drift_and_tighten_cap(store):
-    store.upsert_node(f"agent:{AGENT}", "Agent", "agent", {
-        "perTxCapAtomic": 500_000, "hourlyCapAtomic": 5_000_000,
-        "vaultPerTxCapAtomic": 5_000_000, "vaultHourlyCapAtomic": 5_000_000})
+    store.upsert_node(
+        f"agent:{AGENT}",
+        "Agent",
+        "agent",
+        {
+            "perTxCapAtomic": 500_000,
+            "hourlyCapAtomic": 5_000_000,
+            "vaultPerTxCapAtomic": 5_000_000,
+            "vaultHourlyCapAtomic": 5_000_000,
+        },
+    )
     found = _scan_kinds(store)
     drift = found["policy_contract_drift"]
     assert drift["expected"] == {"perTxCapAtomic": 500_000}
@@ -28,9 +36,15 @@ def test_policy_contract_drift_and_tighten_cap(store):
 
 
 def test_endpoint_mismatch_and_update(store):
-    store.upsert_node(f"agent:{AGENT}", "Agent", "agent", {
-        "cardEndpoints": ["https://stale.example.com/old"],
-        "liveEndpoints": ["https://api.example.com/v1"]})
+    store.upsert_node(
+        f"agent:{AGENT}",
+        "Agent",
+        "agent",
+        {
+            "cardEndpoints": ["https://stale.example.com/old"],
+            "liveEndpoints": ["https://api.example.com/v1"],
+        },
+    )
     found = _scan_kinds(store)
     mismatch = found["endpoint_mismatch"]
     assert "stale" in mismatch["diff"]
@@ -42,10 +56,18 @@ def test_endpoint_mismatch_and_update(store):
 
 
 def test_orphaned_reference_and_remove(store):
-    store.upsert_node("policy:broken", "Policy", "Broken",
-                      {"orphanRefs": ["rule:missing", f"agent:{AGENT}"]})
-    store.upsert_node("endpoint:detached", "Endpoint", "https://x.example.com",
-                      {"url": "https://x.example.com"})
+    store.upsert_node(
+        "policy:broken",
+        "Policy",
+        "Broken",
+        {"orphanRefs": ["rule:missing", f"agent:{AGENT}"]},
+    )
+    store.upsert_node(
+        "endpoint:detached",
+        "Endpoint",
+        "https://x.example.com",
+        {"url": "https://x.example.com"},
+    )
     found = contradictions.scan_contradictions(store)
     orphans = [c for c in found if c["kind"] == "orphaned_reference"]
     assert len(orphans) == 2
@@ -64,9 +86,16 @@ def test_reputation_behavior_sybil(store):
     store.upsert_edge("agent:0xseed", f"agent:{AGENT}", "ENDORSES", 1.0, {})
     sybil = [f"0xsybil{i}" for i in range(6)]
     for addr in sybil:
-        store.upsert_node(f"agent:{addr}", "Agent", addr,
-                          {"reputationCount": 50, "reputationSummaryValue": 4750,
-                           "reputationDecimals": 0})
+        store.upsert_node(
+            f"agent:{addr}",
+            "Agent",
+            addr,
+            {
+                "reputationCount": 50,
+                "reputationSummaryValue": 4750,
+                "reputationDecimals": 0,
+            },
+        )
     for a in sybil:
         for b in sybil:
             if a != b:

@@ -17,6 +17,16 @@ function mockFetch(body: unknown, status = 200) {
 }
 
 describe('api client URL/header construction', () => {
+  it('supports same-origin gateway and graph proxy prefixes', async () => {
+    const fetchFn = mockFetch({ status: 'ok' });
+    const client = createApiClient({ ...config, gatewayUrl: '/gateway', graphUrl: '/graph-engine' }, fetchFn);
+    await client.graphHealth();
+    await client.gatewayHealth();
+    expect((fetchFn as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0])).toEqual([
+      '/graph-engine/health', '/gateway/health',
+    ]);
+  });
+
   it('graph() builds limit/types query against graph-engine', async () => {
     const fetchFn = mockFetch({ nodes: [], edges: [] });
     const client = createApiClient(config, fetchFn);

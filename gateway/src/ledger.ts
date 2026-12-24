@@ -19,6 +19,10 @@ export interface ReservePaymentInput {
   voucher?: Voucher;
   signature: string;
   sessionOnChainId?: string | null;
+  /** Direct session-key payment from the registered agent's vault balance. */
+  sessionVaultBalance?: boolean;
+  /** EIP-712 SessionPayment signature; distinct from the USDC signature. */
+  sessionPaymentSignature?: string;
   toolHash?: string;
 }
 export interface ReservePaymentResult {
@@ -88,6 +92,7 @@ export class LocalLedger implements SettlementBackend {
     expiresAtMs: number; state: "active" | "held" | "settled" | "released";
     scheme: "exact" | "upto"; paymentRef: string; nonce?: string;
     escrowId?: string; sequence?: bigint; cumulative?: bigint;
+    validBefore?: bigint;
   }>();
   private nextReservation = 1n;
 
@@ -104,7 +109,12 @@ export class LocalLedger implements SettlementBackend {
   async openEscrow(agent: string, seller: string, maxAmount: bigint, validBefore: bigint): Promise<string> {
     // Lock the funds: debit the agent now (like the vault), refund the
     // unspent remainder on close. Insufficient balance cannot open.
-    if (!this.balances.has(lc(agent))) this.balances.set(lc(agent), 1_000_000_000n);
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    if (maxAmount <= 0n) throw new Error("ZERO_AMOUNT");
+    if (validBefore <= now || validBefore > now + 30n * 24n * 3600n)
+      throw new Error("INVALID_VALID_BEFORE");
+    if (!this.balances.has(lc(agent)))
+      throw new Error(`AGENT_NOT_CONFIGURED: ${agent}`);
     const bal = this.balances.get(lc(agent)) ?? 0n;
     if (bal < maxAmount)
       throw new Error(`INSUFFICIENT_BALANCE: ${agent} has ${bal}, needs ${maxAmount}`);
@@ -135,6 +145,8 @@ export class LocalLedger implements SettlementBackend {
     // Mirror AllowanceVault reservations: duplicate paymentRef/nonce and
     // escrow-delta races are rejected, exact funds are debited (hard lock),
     // voucher deltas lock against the escrow without moving funds twice.
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    if (input.amountAtomic <= 0n) throw new Error("ZERO_AMOUNT");
     for (const r of this.reservations.values()) {
       if (r.paymentRef === input.paymentRef && r.state !== "released")
         throw new Error(`DUPLICATE_PAYMENT_REF: ${input.paymentRef}`);
@@ -146,7 +158,14 @@ export class LocalLedger implements SettlementBackend {
         throw new Error(`ESCROW_RESERVATION_PENDING: ${input.voucher.escrowId}`);
     }
     if (input.scheme === "exact") {
-      if (!this.balances.has(lc(input.agent))) this.balances.set(lc(input.agent), 1_000_000_000n);
+      const authorization = input.authorization;
+      if (!authorization) throw new Error("AUTHORIZATION_REQUIRED");
+      if (BigInt(authorization.validAfter) >= now)
+        throw new Error("NOT_YET_VALID");
+      if (BigInt(authorization.validBefore) <= now)
+        throw new Error("AUTHORIZATION_EXPIRED");
+      if (!this.balances.has(lc(input.agent)))
+        throw new Error(`AGENT_NOT_CONFIGURED: ${input.agent}`);
       const bal = this.balances.get(lc(input.agent)) ?? 0n;
       if (bal < input.amountAtomic)
         throw new Error(`INSUFFICIENT_BALANCE: ${input.agent} has ${bal}, needs ${input.amountAtomic}`);
@@ -156,8 +175,8 @@ export class LocalLedger implements SettlementBackend {
       const esc = this.escrows.get(v.escrowId);
       if (!esc) throw new Error(`ESCROW_NOT_FOUND: ${v.escrowId}`);
       if (esc.closed) throw new Error(`ESCROW_CLOSED: ${v.escrowId}`);
-      if (esc.validBefore <= BigInt(Math.floor(Date.now() / 1000)))
-        throw new Error(`ESCROW_EXPIRED: ${v.escrowId}`);
+      if (esc.validBefore <= now) throw new Error(`ESCROW_EXPIRED: ${v.escrowId}`);
+      if (BigInt(v.validBefore) <= now) throw new Error(`VOUCHER_EXPIRED: ${v.escrowId}`);
       if (lc(esc.agent) !== lc(v.agent) || lc(esc.seller) !== lc(v.seller) ||
           lc(esc.agent) !== lc(input.agent) || lc(esc.seller) !== lc(input.seller))
         throw new Error(`ESCROW_MISMATCH: ${v.escrowId}`);
@@ -182,6 +201,9 @@ export class LocalLedger implements SettlementBackend {
       escrowId: input.voucher?.escrowId,
       sequence: input.voucher ? BigInt(input.voucher.sequence) : undefined,
       cumulative: input.voucher ? BigInt(input.voucher.cumulativeAmount) : undefined,
+      validBefore: input.scheme === "exact"
+        ? BigInt(input.authorization!.validBefore)
+        : BigInt(input.voucher!.validBefore),
     });
     return { lockId: id, expiresAtMs,
              transaction: this.txId("reserve", `${id}:${input.paymentRef}`) };
@@ -196,12 +218,16 @@ export class LocalLedger implements SettlementBackend {
     if (r.state === "held") throw new Error(`RESERVATION_HELD: ${lockId}`);
     if (r.state !== "active") throw new Error(`RESERVATION_NOT_ACTIVE: ${lockId} is ${r.state}`);
     if (Date.now() >= r.expiresAtMs) throw new Error(`LOCK_EXPIRED: ${lockId}`);
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    if (r.scheme === "exact" && r.validBefore !== undefined && r.validBefore <= now)
+      throw new Error(`AUTHORIZATION_EXPIRED: ${lockId}`);
     if (r.scheme === "upto") {
       const esc = this.escrows.get(r.escrowId!);
       if (!esc) throw new Error(`ESCROW_NOT_FOUND: ${r.escrowId}`);
       if (esc.closed) throw new Error(`ESCROW_CLOSED: ${r.escrowId}`);
-      if (esc.validBefore <= BigInt(Math.floor(Date.now() / 1000)))
-        throw new Error(`ESCROW_EXPIRED: ${r.escrowId}`);
+      if (esc.validBefore <= now) throw new Error(`ESCROW_EXPIRED: ${r.escrowId}`);
+      if (r.validBefore !== undefined && r.validBefore <= now)
+        throw new Error(`VOUCHER_EXPIRED: ${lockId}`);
     }
     r.state = "settled";
     if (r.scheme === "upto") {
@@ -270,6 +296,7 @@ export const VAULT_ABI = [
   "function escrowState(uint256) view returns (address agent,address seller,uint256 maxAmount,uint256 settledAmount,uint64 lastSequence,uint256 validBefore,bool closed)",
   "function reserveExact(address agent,address seller,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce,bytes signature,uint256 ttlSeconds,bytes32 paymentRef,bool holdForApproval) returns (uint256 reservationId)",
   "function reserveExactWithSession(((address,address,uint256,uint256,bytes32,bool,uint256,bytes32),uint256,uint256,bytes32,bytes) ep) returns (uint256 reservationId)",
+  "function reserveSessionPayment(uint256 sessionId,address seller,uint256 amount,bytes32 toolHash,bytes32 paymentRef,bool holdForApproval,uint256 validBefore,bytes32 nonce,bytes signature) returns (uint256 reservationId)",
   "function reserveVoucher(uint256 escrowId,uint64 sequence,uint256 cumulativeAmount,uint256 validBefore,bytes signature,uint256 ttlSeconds,bytes32 paymentRef,bool holdForApproval) returns (uint256 reservationId)",
   "function reserveVoucherWithSession((uint256,uint64,uint256,uint256,bytes,uint256,bytes32,bool,uint256,bytes32) vp) returns (uint256 reservationId)",
   "function settleReservation(uint256 reservationId)",
@@ -460,7 +487,20 @@ export class ChainLedger implements SettlementBackend {
     const ttlSeconds = BigInt(Math.max(1, Math.ceil(input.ttlMs / 1000)));
     const toolHash = input.toolHash ?? ("0x" + "00".repeat(32));
     let data: string;
-    if (input.scheme === "exact") {
+    if (input.sessionVaultBalance) {
+      // The vault derives the funds owner from the session policy. The
+      // gateway has already bound input.agent to that policy and checked it
+      // with checkSessionKey; never substitute the session key as agent.
+      if (input.scheme !== "exact" || !input.sessionOnChainId ||
+          !input.sessionPaymentSignature || !input.authorization)
+        throw new Error("SESSION_VAULT_PAYMENT_INVALID");
+      const a = input.authorization;
+      data = this.vault.encodeFunctionData("reserveSessionPayment", [
+        BigInt(input.sessionOnChainId), input.seller, input.amountAtomic, toolHash,
+        input.paymentRef, input.hold, BigInt(a.validBefore), a.nonce,
+        input.sessionPaymentSignature,
+      ]);
+    } else if (input.scheme === "exact") {
       const a = input.authorization!;
       data = input.sessionOnChainId
         ? this.vault.encodeFunctionData("reserveExactWithSession", [[

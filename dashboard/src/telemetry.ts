@@ -21,8 +21,17 @@ export interface TelemetryEvent {
 export type WsStatus = 'connecting' | 'open' | 'closed' | 'error';
 
 export function buildTelemetryUrl(gatewayUrl: string): string {
-  const base = gatewayUrl.replace(/\/$/, '').replace(/^http/, 'ws');
-  return `${base}/ws/telemetry`;
+  // Resolve relative gateway prefixes against the actual dashboard origin.
+  // This is required when the dashboard is served through a preview host or
+  // a reverse proxy; a browser must not assume that localhost is the API.
+  const base = gatewayUrl.replace(/\/$/, '');
+  const url = new URL(base, globalThis.location?.href ?? 'http://dashboard.invalid');
+  if (url.protocol === 'http:') url.protocol = 'ws:';
+  else if (url.protocol === 'https:') url.protocol = 'wss:';
+  url.pathname = `${url.pathname.replace(/\/$/, '')}/ws/telemetry`;
+  url.search = '';
+  url.hash = '';
+  return url.toString();
 }
 
 /** Token travels in the Sec-WebSocket-Protocol header, not the URL: URLs

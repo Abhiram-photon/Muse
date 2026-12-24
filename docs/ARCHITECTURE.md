@@ -701,11 +701,12 @@ Scope: the four simulated attacks (chaos scenarios in
 `POST /chaos/<scenario>` or `npm run simulate -- <scenario>`) and the
 Stage 2 vectors (fund-locking, idempotency, session keys, HITL, timeline
 replay). "Test evidence" names the regression tests that pin each
-defense; suite totals as of the audit-pass addendum in
-[SECURITY_AUDIT.md](SECURITY_AUDIT.md) are forge 67/67, gateway vitest
-73/73, graph-engine pytest 72/72, dashboard vitest 53/53. The broader
-audit findings (SEC-01…SEC-25) are not repeated here; this table covers
-the attack scenarios and Stage 2 surfaces specifically.
+defense. The final local execution-only verification in
+[SECURITY_AUDIT.md](SECURITY_AUDIT.md) is contracts 70/70 (temporary Forge
+1.7.1/solc 0.8.39), gateway vitest 84/84, graph-engine pytest 79/79, and
+dashboard vitest 55/55; target-runtime CI was not run. The broader audit
+findings (SEC-01…SEC-27) are not repeated here; this table covers the attack
+scenarios and Stage 2 surfaces specifically.
 
 | # | Attack / vector | Defense (layer · file · mechanism) | Test evidence | Residual |
 |---|---|---|---|---|
@@ -729,11 +730,11 @@ query is parameterized with sanitized FTS5 MATCH construction, ingest /
 guardrail / recompute / remediation endpoints are admin-token
 authenticated (forging `verified` seeds or poisoning velocity requires
 the token), production mode refuses default dev tokens and fail-open,
-and all published ports bind loopback. Evidence: SEC-01…SEC-25 in
-[SECURITY_AUDIT.md](SECURITY_AUDIT.md), including Slither 0.11.6
-(12 informational results, no high/medium/low) — with the audit's own
-caveat that static analysis found none of the logic findings and is not
-a substitute for the manual review.
+and all published ports bind loopback. Evidence: SEC-01…SEC-27 in
+[SECURITY_AUDIT.md](SECURITY_AUDIT.md), including the historical Slither
+0.11.6 run (37 results dispositioned in [SLITHER.md](SLITHER.md); not
+rerun in the final local pass) — with the audit's own caveat that static
+analysis is not a substitute for the manual review.
 
 Audit-pass corrections (2026-12-24; suite counts in §7 are the Stage 2
 totals and are refreshed separately): vault escrow/reservation refunds
@@ -812,12 +813,13 @@ What this system is not, and what breaks first if pushed:
   look like" for operators; it would not satisfy a compliance auditor
   or survive a hostile DB writer.
 - **Event-buffer loss window.** Guardrail attempt events buffer in
-  memory (flushed in batches; oldest dropped past 10k if SQLite
-  wedges). A crash loses unflushed attempts and velocity re-seed may
-  briefly undercount.
-- **Supply chain is unpinned.** Docker base images use floating tags;
-  no dependency CVE audit beyond lockfiles was performed; no formal
-  verification of contracts. Invariant/fuzz suites cover vault
+  memory (flushed in batches; failed flushes retain the batch and overflow
+  fails closed with 503). A crash before the durable flush can still lose
+  unflushed attempts, and velocity re-seed may briefly undercount.
+- **Supply chain is unpinned.** Docker base images use floating tags.
+  Final local production npm audits and graph `pip-audit` passed with
+  setuptools 84.2.1 pinned in `graph-engine/requirements.txt`, but target
+  CI/image scans were not run; no formal verification of contracts. Invariant/fuzz suites cover vault
   solvency and conservation, which is strong but not proof.
 - **Mock assets, mock chain.** MockUSDC is mintable; chainId 31337 is
   Anvil. Nothing here has touched a real network, real USDC, or a real

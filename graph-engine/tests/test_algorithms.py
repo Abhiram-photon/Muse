@@ -7,17 +7,35 @@ def _edge(s, t, type_="ENDORSES", w=1.0):
 
 def _trust_graph():
     """Verified seed -> honest agents; isolated sybil ring self-endorsing."""
-    nodes = [{"id": "agent:seed", "type": "Agent", "label": "seed",
-              "props": {"verified": True}}]
+    nodes = [
+        {
+            "id": "agent:seed",
+            "type": "Agent",
+            "label": "seed",
+            "props": {"verified": True},
+        }
+    ]
     edges = []
     for i in range(5):
-        nodes.append({"id": f"agent:honest{i}", "type": "Agent",
-                      "label": f"honest{i}", "props": {}})
+        nodes.append(
+            {
+                "id": f"agent:honest{i}",
+                "type": "Agent",
+                "label": f"honest{i}",
+                "props": {},
+            }
+        )
         edges.append(_edge("agent:seed", f"agent:honest{i}"))
         edges.append(_edge(f"agent:honest{i}", f"agent:honest{(i + 1) % 5}", w=0.5))
     for i in range(6):
-        nodes.append({"id": f"agent:sybil{i}", "type": "Agent",
-                      "label": f"sybil{i}", "props": {}})
+        nodes.append(
+            {
+                "id": f"agent:sybil{i}",
+                "type": "Agent",
+                "label": f"sybil{i}",
+                "props": {},
+            }
+        )
     for i in range(6):
         for j in range(6):
             if i != j:
@@ -67,8 +85,12 @@ def test_louvain_finds_planted_cliques():
 
 def test_dijkstra_path_and_risk():
     ids = ["a", "b", "c", "d"]
-    edges = [_edge("a", "b", "PAYS", 1.0), _edge("b", "c", "PAYS", 1.0),
-             _edge("a", "c", "PAYS", 0.1), _edge("c", "d", "PAYS", 2.0)]
+    edges = [
+        _edge("a", "b", "PAYS", 1.0),
+        _edge("b", "c", "PAYS", 1.0),
+        _edge("a", "c", "PAYS", 0.1),
+        _edge("c", "d", "PAYS", 2.0),
+    ]
     path, dist = algorithms.shortest_path(ids, edges, "a", "d")
     assert path == ["a", "b", "c", "d"]  # strong edges beat the weak shortcut
     assert abs(dist - 2.5) < 1e-9

@@ -366,14 +366,15 @@ production hardening checklist — is
   front-running, SQLi/FTS5, TOCTOU races, Sybil/trust bypass, privilege
   escalation, XSS/token handling, secrets, and rate/body limits. Every
   Critical/High and feasible Medium finding was fixed with a regression
-  test in the owning suite (1 Critical, 5 High, 9 Medium, 5 Low, 5
+  test in the owning suite (1 Critical, 6 High, 9 Medium, 6 Low, 5
   verified-good Info items), plus a Stage 2 addendum closing
   verify→settle double-spend, retry double-charge, session-key scope
   escalation, and HITL approval races.
-- **Static analysis:** Slither 0.11.6 over the contracts reports 37
-  results, each fixed or justified in [docs/SLITHER.md](docs/SLITHER.md)
-  — no high-severity detector findings. Slither is treated as a
-  complement to, not a substitute for, the manual review.
+- **Static analysis (historical run, not rerun in the final local pass):**
+  Slither 0.11.6 over the contracts reports 37 results, each fixed or
+  justified in [docs/SLITHER.md](docs/SLITHER.md) — no high-severity
+  detector findings. Slither is treated as a complement to, not a
+  substitute for, the manual review.
 - **Fail-closed defaults:** guardrail unreachable ⇒ blocked; production
   mode refuses well-known dev tokens (and fail-open) unless explicitly
   opted in for the loopback demo; compose publishes every port on
@@ -441,19 +442,25 @@ make stress
 
 ## Testing
 
-266 checks across four suites, all green: **forge 67/67** (unit, fuzz,
-and invariant — vault solvency at 64 runs × 32 depth), **gateway
-73/73**, **graph-engine pytest 72/72**, and **dashboard 54/54**. CI runs
-every suite plus typecheck, build, and Slither on each push
-([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+Execution-only local verification on 2026-12-24: **288 test cases across
+four suites, all green** — **contracts 70/70** (including the invariant at
+64 runs × 2,048 calls), **gateway 84/84**, **graph-engine pytest 79/79**,
+and **dashboard 55/55**. Gateway and dashboard typecheck/build and production
+`npm audit --omit=dev` passed; graph Ruff, formatting, strict mypy, and
+`pip-audit` passed. The contract run used temporary Forge 1.7.1 with solc
+0.8.39, **not** Foundry v1.11.0. CI is configured for the project target
+runtimes and Slither on each push
+([.github/workflows/ci.yml](.github/workflows/ci.yml)), but that CI/target
+runtime run was not performed in this sandbox. No live-stack, Docker, or
+browser verification is claimed.
 
 ```bash
-make test                                        # every layer
-cd contracts && forge test                       # 67/67
-cd graph-engine && .venv/bin/python -m pytest -q # 72/72
-cd gateway && npm test                           # 73/73
-cd dashboard && npm test                         # 54/54
-./scripts/smoke.sh                               # end-to-end, stack must be up
+make test                                        # every layer with the target toolchain
+cd contracts && forge test                       # target Foundry; local run used temporary Forge 1.7.1
+cd graph-engine && .venv/bin/python -m pytest -q # 79/79 locally
+cd gateway && npm test                           # 84/84 locally
+cd dashboard && npm test                         # 55/55 locally
+./scripts/smoke.sh                               # live-stack check; not run here
 ```
 
 Per-layer suites live beside the code:

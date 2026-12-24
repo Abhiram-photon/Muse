@@ -249,6 +249,24 @@ describe("upgrade 2: ephemeral task-scoped session keys", () => {
     expect(got).toMatchObject({ callsUsed: 1, spentAtomic: "2000", revoked: false });
   });
 
+  it("implicit session-key payments debit the registered agent, not the session key", async () => {
+    const { base, gw } = await start();
+    const sessionWallet = devWallet(4); // funded ANVIL.attacker, not the agent
+    await issueSession(base, gw, { sessionKey: sessionWallet.address });
+    const required = await quote(base);
+    const payload = await signExact(sessionWallet, gw.cfg, required);
+    const stateBefore = await (await fetch(`${base}/admin/state`, { headers: admin(gw) })).json();
+    const agentBefore = BigInt(stateBefore.ledger.balances[ANVIL.agent.toLowerCase()]);
+    const attackerBefore = BigInt(stateBefore.ledger.balances[ANVIL.attacker.toLowerCase()]);
+
+    const result = await pay(base, payload);
+    expect(result.status).toBe(200);
+    const stateAfter = await (await fetch(`${base}/admin/state`, { headers: admin(gw) })).json();
+    expect(BigInt(stateAfter.ledger.balances[ANVIL.agent.toLowerCase()]))
+      .toBe(agentBefore - 2000n);
+    expect(BigInt(stateAfter.ledger.balances[ANVIL.attacker.toLowerCase()])).toBe(attackerBefore);
+  });
+
   it("wrong tool, wrong seller, bad proof and escalation are denied", async () => {
     const { base, gw } = await start();
     const { wallet, sessionId } = await issueSession(base, gw);
@@ -313,6 +331,71 @@ describe("upgrade 2: ephemeral task-scoped session keys", () => {
     expect((await revoke.json()).revoked).toBe(true);
     const revoked = await payWith(revocable.sessionId, revocable.wallet);
     expect(revoked.body.reasons).toContain("SESSION_REVOKED");
+  });
+
+  it("revocation after verify prevents settlement and refunds the lock", async () => {
+    const { base, gw } = await start();
+    const required = await quote(base);
+    const payload = await signExact(devWallet(1), gw.cfg, required);
+    const { wallet, sessionId } = await issueSession(base, gw);
+    const before = await sellerBalance(base, gw);
+    const verified = await facilitator(base, "verify", payload, required, {},
+      await sessionHeaders(gw, sessionId, wallet, payload, required));
+    expect(verified.body.isValid).toBe(true);
+    const revoked = await fetch(`${base}/admin/session-keys/${sessionId}/revoke`,
+      { method: "POST", headers: admin(gw) });
+    expect(revoked.status).toBe(200);
+
+    // Deliberately omit session headers on settle: the existing lock must
+    // not bypass the revocation merely because it was verified earlier.
+    const settled = await facilitator(base, "settle", payload, required);
+    expect(settled.body.success).toBe(false);
+    expect(settled.body.errorReason).toBe("SESSION_REVOKED");
+    expect(await sellerBalance(base, gw)).toBe(before);
+    const session = await (await fetch(`${base}/admin/session-keys/${sessionId}`,
+      { headers: admin(gw) })).json();
+    expect(session).toMatchObject({ callsUsed: 0, spentAtomic: "0", revoked: true });
+  });
+
+  it("session expiry after verify prevents a late settlement", async () => {
+    const { base, gw } = await start();
+    const required = await quote(base);
+    const payload = await signExact(devWallet(1), gw.cfg, required);
+    const { wallet, sessionId } = await issueSession(base, gw, { ttlSeconds: 1 });
+    const before = await sellerBalance(base, gw);
+    const verified = await facilitator(base, "verify", payload, required, {},
+      await sessionHeaders(gw, sessionId, wallet, payload, required));
+    expect(verified.body.isValid).toBe(true);
+    await sleep(1200);
+    const settled = await facilitator(base, "settle", payload, required);
+    expect(settled.body.success).toBe(false);
+    expect(["LOCK_EXPIRED", "SESSION_EXPIRED"]).toContain(settled.body.errorReason);
+    expect(await sellerBalance(base, gw)).toBe(before);
+  });
+
+  it("session proof expiry bounds an existing lock", async () => {
+    const { base, gw } = await start();
+    const required = await quote(base);
+    const payload = await signExact(devWallet(1), gw.cfg, required);
+    const { wallet, sessionId } = await issueSession(base, gw);
+    const validBefore = Math.floor(Date.now() / 1000) + 2;
+    const signature = await signSessionProof(wallet, gw.cfg, {
+      agent: ANVIL.agent, sessionId, seller: required.accepts[0].payTo,
+      amountAtomic: BigInt(required.accepts[0].amount), tool: "market_alpha",
+      fingerprint: paymentFingerprint(payload, required.accepts[0]), validBefore,
+    });
+    const before = await sellerBalance(base, gw);
+    const verified = await facilitator(base, "verify", payload, required, {}, {
+      "x-session-id": sessionId, "x-session-signature": signature,
+      "x-session-valid-before": String(validBefore),
+    });
+    expect(verified.body.isValid).toBe(true);
+    expect(Date.parse(verified.body.extra.lockExpiresAt)).toBeLessThanOrEqual(validBefore * 1000);
+    await sleep(2200);
+    const settled = await facilitator(base, "settle", payload, required);
+    expect(settled.body.success).toBe(false);
+    expect(["LOCK_EXPIRED", "SESSION_EXPIRED"]).toContain(settled.body.errorReason);
+    expect(await sellerBalance(base, gw)).toBe(before);
   });
 
   it("SESSION_KEY_REQUIRED enforces a session on every payment", async () => {

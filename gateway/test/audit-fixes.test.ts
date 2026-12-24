@@ -230,6 +230,63 @@ describe("local ledger escrow/reservation rechecks (G3)", () => {
     await expect(ledger.closeEscrow(id)).resolves.toMatchObject({ settledAmount: 0n });
   });
 
+  it("does not mint funds for an unconfigured agent", async () => {
+    const ledger = new LocalLedger();
+    const unknown = Wallet.createRandom().address;
+    await expect(ledger.openEscrow(unknown, ANVIL.seller, 1000n,
+      BigInt(Math.floor(Date.now() / 1000) + 3600)))
+      .rejects.toThrow(/AGENT_NOT_CONFIGURED/);
+    await expect(ledger.reservePayment({
+      scheme: "exact", agent: unknown, seller: ANVIL.seller, amountAtomic: 1000n,
+      ttlMs: 600_000, paymentRef: "0x" + "77".repeat(32), hold: false,
+      signature: "0x" + "55".repeat(65),
+      authorization: { from: unknown, to: ANVIL.seller, value: "1000",
+        validAfter: "0", validBefore: String(Math.floor(Date.now() / 1000) + 3600),
+        nonce: "0x" + "88".repeat(32) },
+    })).rejects.toThrow(/AGENT_NOT_CONFIGURED/);
+    const snapshot = await ledger.snapshot() as { balances: Record<string, string> };
+    expect(snapshot.balances[unknown.toLowerCase()]).toBeUndefined();
+  });
+
+  it("rejects expired vouchers at reserve and settlement", async () => {
+    vi.useFakeTimers();
+    const start = new Date("2027-01-01T00:00:00Z");
+    vi.setSystemTime(start);
+    const nowSec = Math.floor(start.getTime() / 1000);
+    const ledger = new LocalLedger();
+    const id = await ledger.openEscrow(ANVIL.agent, ANVIL.seller, 4000n,
+      BigInt(nowSec + 3600));
+    await expect(reserve(ledger, voucher(id, { validBefore: String(nowSec - 1) })))
+      .rejects.toThrow(/VOUCHER_EXPIRED/);
+
+    const locked = await reserve(ledger, voucher(id, { validBefore: String(nowSec + 2) }));
+    vi.setSystemTime(new Date((nowSec + 3) * 1000));
+    await expect(ledger.settleReservation(locked.lockId)).rejects.toThrow(/VOUCHER_EXPIRED/);
+    await ledger.releaseReservation(locked.lockId);
+  });
+
+  it("rejects expired exact authorizations at reserve and settlement", async () => {
+    vi.useFakeTimers();
+    const start = new Date("2027-01-01T00:00:00Z");
+    vi.setSystemTime(start);
+    const nowSec = Math.floor(start.getTime() / 1000);
+    const ledger = new LocalLedger();
+    const input = (validBefore: string, nonce: string) => ({
+      scheme: "exact" as const, agent: ANVIL.agent, seller: ANVIL.seller,
+      amountAtomic: 1000n, ttlMs: 600_000,
+      paymentRef: "0x" + nonce, hold: false,
+      signature: "0x" + "55".repeat(65),
+      authorization: { from: ANVIL.agent, to: ANVIL.seller, value: "1000",
+        validAfter: "0", validBefore, nonce: "0x" + nonce },
+    });
+    await expect(ledger.reservePayment(input(String(nowSec - 1), "88".repeat(32))))
+      .rejects.toThrow(/AUTHORIZATION_EXPIRED/);
+    const locked = await ledger.reservePayment(input(String(nowSec + 2), "89".repeat(32)));
+    vi.setSystemTime(new Date((nowSec + 3) * 1000));
+    await expect(ledger.settleReservation(locked.lockId)).rejects.toThrow(/AUTHORIZATION_EXPIRED/);
+    await ledger.releaseReservation(locked.lockId);
+  });
+
   it("reserve upto rechecks seller/cumulative/expiry; settle rechecks escrow expiry", async () => {
     const ledger = new LocalLedger();
     const id = await ledger.openEscrow(ANVIL.agent, ANVIL.seller, 4000n,

@@ -7,36 +7,48 @@ used when importable; a pure-Python path over the same CSR lists produces
 identical results when it is not (documented choice: numpy preferred, not
 required). Everything is deterministic for a fixed seed.
 """
+
 from __future__ import annotations
 
 import heapq
 import math
 import random
 from collections import defaultdict
+from types import ModuleType
+from typing import Any
 
+_np: ModuleType | None = None
 try:  # numpy preferred, pure-python fallback below
-    import numpy as _np
-except Exception:  # pragma: no cover - exercised only without numpy
-    _np = None
+    import numpy as _numpy
+except ImportError:  # pragma: no cover - exercised only without numpy
+    pass
+else:
+    _np = _numpy
 
 # Trust-flow weight multiplier per edge type. CONTRADICTS carries no trust.
 EDGE_TYPE_WEIGHT = {
-    "ENDORSES": 1.0, "GOVERNS": 0.8, "PAYS": 0.6,
-    "DEPENDS_ON": 0.5, "EXPOSES": 0.3, "CONTRADICTS": 0.0,
+    "ENDORSES": 1.0,
+    "GOVERNS": 0.8,
+    "PAYS": 0.6,
+    "DEPENDS_ON": 0.5,
+    "EXPOSES": 0.3,
+    "CONTRADICTS": 0.0,
 }
 # Per-edge outbound weight cap (EigenTrust-style bounding: no single edge,
 # however often repeated, can dominate a node's outbound trust).
 MAX_EDGE_WEIGHT = 3.0
 
 
-def build_csr(node_ids: list[str], edges: list[dict]):
+def build_csr(
+    node_ids: list[str], edges: list[dict[str, Any]]
+) -> tuple[list[int], list[int], list[float], list[int]]:
     """Directed trust adjacency in CSR form, rows normalized to sum 1.
 
     Denied/quarantined PAYS edges and CONTRADICTS edges carry no trust.
     Returns (indptr, indices, data, out_degree) as plain lists.
     """
     index = {nid: i for i, nid in enumerate(node_ids)}
-    rows: list[dict[int, float]] = [dict() for _ in node_ids]
+    rows: list[dict[int, float]] = [{} for _ in node_ids]
     for e in edges:
         s, t = index.get(e["source"]), index.get(e["target"])
         if s is None or t is None or s == t:
@@ -45,13 +57,17 @@ def build_csr(node_ids: list[str], edges: list[dict]):
         if props.get("denied") or props.get("quarantined"):
             continue
         w = EDGE_TYPE_WEIGHT.get(e["type"], 0.5) * min(
-            max(float(e.get("weight", 1.0)), 0.0), MAX_EDGE_WEIGHT)
+            max(float(e.get("weight", 1.0)), 0.0), MAX_EDGE_WEIGHT
+        )
         if w <= 0:
             continue
         # Cap the aggregated weight per target too: parallel edge types
         # (PAYS+ENDORSES+DEPENDS_ON) must not stack past the bound.
         rows[s][t] = min(rows[s].get(t, 0.0) + w, MAX_EDGE_WEIGHT)
-    indptr, indices, data, out_deg = [0], [], [], []
+    indptr: list[int] = [0]
+    indices: list[int] = []
+    data: list[float] = []
+    out_deg: list[int] = []
     for row in rows:
         total = sum(row.values())
         # Outbound bounding: row-normalize (EigenTrust c_ij). A node that
@@ -64,9 +80,14 @@ def build_csr(node_ids: list[str], edges: list[dict]):
     return indptr, indices, data, out_deg
 
 
-def personalized_pagerank(node_ids: list[str], edges: list[dict],
-                          seed_ids: set[str], alpha: float = 0.85,
-                          tol: float = 1e-10, max_iter: int = 200) -> list[float]:
+def personalized_pagerank(
+    node_ids: list[str],
+    edges: list[dict[str, Any]],
+    seed_ids: set[str],
+    alpha: float = 0.85,
+    tol: float = 1e-10,
+    max_iter: int = 200,
+) -> list[float]:
     """PPR anchored to human-verified seed nodes.
 
     Dangling-node mass is redistributed through the personalization vector
@@ -142,9 +163,11 @@ def normalize_trust(ppr: list[float]) -> list[float]:
 # ---------------------------------------------------------------------------
 # Louvain community detection (Blondel et al.), from scratch.
 # ---------------------------------------------------------------------------
-def _undirected_adjacency(node_ids, edges):
+def _undirected_adjacency(
+    node_ids: list[str], edges: list[dict[str, Any]]
+) -> list[dict[int, float]]:
     index = {nid: i for i, nid in enumerate(node_ids)}
-    adj: list[dict[int, float]] = [dict() for _ in node_ids]
+    adj: list[dict[int, float]] = [{} for _ in node_ids]
     for e in edges:
         s, t = index.get(e["source"]), index.get(e["target"])
         if s is None or t is None or s == t:
@@ -157,7 +180,9 @@ def _undirected_adjacency(node_ids, edges):
     return adj
 
 
-def _louvain_level(adj, resolution, rng):
+def _louvain_level(
+    adj: list[dict[int, float]], resolution: float, rng: random.Random
+) -> list[int]:
     """One Louvain level: greedy local moving until no modularity gain."""
     n = len(adj)
     degree = [sum(adj[i].values()) for i in range(n)]
@@ -200,14 +225,16 @@ def _louvain_level(adj, resolution, rng):
     return comm
 
 
-def _aggregate(adj, comm):
+def _aggregate(
+    adj: list[dict[int, float]], comm: list[int]
+) -> tuple[list[dict[int, float]], dict[int, int]]:
     """Collapse communities into super-nodes for the next Louvain level."""
-    remap = {}
+    remap: dict[int, int] = {}
     for c in comm:
         if c not in remap:
             remap[c] = len(remap)
     k = len(remap)
-    new_adj: list[dict[int, float]] = [dict() for _ in range(k)]
+    new_adj: list[dict[int, float]] = [{} for _ in range(k)]
     for i, nbrs in enumerate(adj):
         ci = remap[comm[i]]
         for j, w in nbrs.items():
@@ -218,8 +245,12 @@ def _aggregate(adj, comm):
     return new_adj, remap
 
 
-def louvain(node_ids: list[str], edges: list[dict], resolution: float = 1.0,
-            seed: int = 42) -> list[int]:
+def louvain(
+    node_ids: list[str],
+    edges: list[dict[str, Any]],
+    resolution: float = 1.0,
+    seed: int = 42,
+) -> list[int]:
     """Deterministic (seeded) multilevel Louvain. Returns a community id
     per node, renumbered by first occurrence in node order."""
     n = len(node_ids)
@@ -249,7 +280,12 @@ def louvain(node_ids: list[str], edges: list[dict], resolution: float = 1.0,
     return out
 
 
-def modularity(node_ids, edges, comm, resolution=1.0) -> float:
+def modularity(
+    node_ids: list[str],
+    edges: list[dict[str, Any]],
+    comm: list[int],
+    resolution: float = 1.0,
+) -> float:
     adj = _undirected_adjacency(node_ids, edges)
     degree = [sum(a.values()) for a in adj]
     m2 = sum(degree)
@@ -263,15 +299,21 @@ def modularity(node_ids, edges, comm, resolution=1.0) -> float:
             if comm[j] == comm[i]:
                 internal[comm[i]] += w
     q = 0.0
-    for c in comm_deg:
-        q += internal[c] / m2 - resolution * (comm_deg[c] / m2) ** 2
+    for c, degree_in_cluster in comm_deg.items():
+        q += internal[c] / m2 - resolution * (degree_in_cluster / m2) ** 2
     return q
 
 
 # ---------------------------------------------------------------------------
 # Cluster analysis / Sybil flagging / risk propagation
 # ---------------------------------------------------------------------------
-def analyze_clusters(node_ids, edges, comm, trust, verified_ids) -> list[dict]:
+def analyze_clusters(
+    node_ids: list[str],
+    edges: list[dict[str, Any]],
+    comm: list[int],
+    trust: list[float],
+    verified_ids: set[str],
+) -> list[dict[str, Any]]:
     """Per-cluster conductance, density, avg trust, and Sybil verdict.
 
     A cluster is flagged Sybil when it is sizeable (>=3), insular
@@ -282,10 +324,10 @@ def analyze_clusters(node_ids, edges, comm, trust, verified_ids) -> list[dict]:
     members: dict[int, list[int]] = defaultdict(list)
     for i, c in enumerate(comm):
         members[c].append(i)
-    internal = defaultdict(float)
-    cut = defaultdict(float)
-    internal_edges = defaultdict(int)
-    seen_pairs = set()
+    internal: defaultdict[int, float] = defaultdict(float)
+    cut: defaultdict[int, float] = defaultdict(float)
+    internal_edges: defaultdict[int, int] = defaultdict(int)
+    seen_pairs: set[tuple[int, int, str]] = set()
     for e in edges:
         s, t = index.get(e["source"]), index.get(e["target"])
         if s is None or t is None or s == t or e["type"] == "CONTRADICTS":
@@ -314,51 +356,70 @@ def analyze_clusters(node_ids, edges, comm, trust, verified_ids) -> list[dict]:
         # A single verified member does not shield a large insular ring:
         # the exemption only holds when verified members are a meaningful
         # fraction (>=20%) of the cluster, or trust is not low.
-        shielded = has_verified and (verified_count / size >= 0.2
-                                     or avg_trust >= 0.2)
-        sybil = (size >= 3 and not shielded and conductance <= 0.25
-                 and density >= 0.25 and avg_trust < 0.35)
-        clusters.append({
-            "id": cid, "size": size, "sybil": sybil,
-            "conductance": conductance, "density": density,
-            "avg_trust": avg_trust,
-            "members": [node_ids[i] for i in mem],
-            "props": {"hasVerified": has_verified,
-                      "verifiedCount": verified_count},
-        })
+        shielded = has_verified and (verified_count / size >= 0.2 or avg_trust >= 0.2)
+        sybil = (
+            size >= 3
+            and not shielded
+            and conductance <= 0.25
+            and density >= 0.25
+            and avg_trust < 0.35
+        )
+        clusters.append(
+            {
+                "id": cid,
+                "size": size,
+                "sybil": sybil,
+                "conductance": conductance,
+                "density": density,
+                "avg_trust": avg_trust,
+                "members": [node_ids[i] for i in mem],
+                "props": {"hasVerified": has_verified, "verifiedCount": verified_count},
+            }
+        )
     return clusters
 
 
-def apply_insular_penalty(trust: list[float], comm: list[int],
-                          clusters: list[dict]) -> list[float]:
+def apply_insular_penalty(
+    trust: list[float], comm: list[int], clusters: list[dict[str, Any]]
+) -> list[float]:
     """Conductance-aware damping adjustment: nodes in insular, unverified,
     low-trust clusters have their trust scaled down further (factor between
     0.3 and 1.0, worse for lower conductance). Verified-anchored communities
     are untouched, so legitimate tight-knit groups are not punished."""
     factor: dict[int, float] = {}
     for c in clusters:
-        verified_frac = (c["props"].get("verifiedCount", 0) / c["size"]
-                         if c["size"] else 0)
-        if (c["size"] >= 3 and verified_frac < 0.2
-                and c["conductance"] <= 0.25 and c["avg_trust"] < 0.35):
+        verified_frac = (
+            c["props"].get("verifiedCount", 0) / c["size"] if c["size"] else 0
+        )
+        if (
+            c["size"] >= 3
+            and verified_frac < 0.2
+            and c["conductance"] <= 0.25
+            and c["avg_trust"] < 0.35
+        ):
             factor[c["id"]] = 0.3 + 0.7 * (c["conductance"] / 0.25)
     if not factor:
         return trust
     return [t * factor.get(comm[i], 1.0) for i, t in enumerate(trust)]
 
 
-def bad_node_ids(nodes: list[dict], contradicted_ids: set[str]) -> set[str]:
+def bad_node_ids(nodes: list[dict[str, Any]], contradicted_ids: set[str]) -> set[str]:
     bad = set(contradicted_ids)
     for n in nodes:
         p = n.get("props") or {}
-        if p.get("denied") or p.get("quarantined") or p.get("frozen") \
-                or p.get("compromised"):
+        if (
+            p.get("denied")
+            or p.get("quarantined")
+            or p.get("frozen")
+            or p.get("compromised")
+        ):
             bad.add(n["id"])
     return bad
 
 
-def risk_distances(node_ids: list[str], edges: list[dict],
-                   bad_ids: set[str]) -> dict[str, float]:
+def risk_distances(
+    node_ids: list[str], edges: list[dict[str, Any]], bad_ids: set[str]
+) -> dict[str, float]:
     """Multi-source Dijkstra on the reversed graph from bad nodes.
 
     Edge cost = 1/weight, so a strong direct PAYS/ENDORSES edge to a bad
@@ -391,8 +452,9 @@ def risk_distances(node_ids: list[str], edges: list[dict],
     return {node_ids[i]: d for i, d in dist.items()}
 
 
-def shortest_path(node_ids: list[str], edges: list[dict],
-                  source: str, target: str) -> tuple[list[str], float | None]:
+def shortest_path(
+    node_ids: list[str], edges: list[dict[str, Any]], source: str, target: str
+) -> tuple[list[str], float | None]:
     """Dijkstra from source to target over directed edges (cost 1/weight)."""
     index = {nid: i for i, nid in enumerate(node_ids)}
     if source not in index or target not in index:
@@ -431,8 +493,12 @@ def shortest_path(node_ids: list[str], edges: list[dict],
     return [node_ids[i] for i in path], dist[goal]
 
 
-def recompute_all(nodes: list[dict], edges: list[dict],
-                  contradicted_ids: set[str], seed: int = 42) -> dict:
+def recompute_all(
+    nodes: list[dict[str, Any]],
+    edges: list[dict[str, Any]],
+    contradicted_ids: set[str],
+    seed: int = 42,
+) -> dict[str, Any]:
     """Full analytics pass: PPR -> Louvain -> cluster/Sybil -> penalty ->
     risk distances. Returns scores + clusters ready for GraphStore."""
     node_ids = [n["id"] for n in nodes]
@@ -447,11 +513,18 @@ def recompute_all(nodes: list[dict], edges: list[dict],
     clusters = analyze_clusters(node_ids, edges, comm, trust, verified)
     sybil_clusters = {c["id"] for c in clusters if c["sybil"]}
     risk = risk_distances(node_ids, edges, bad_node_ids(nodes, contradicted_ids))
-    scores = [{
-        "node_id": nid, "trust": trust[i],
-        "sybil": comm[i] in sybil_clusters,
-        "cluster": comm[i],
-        "risk_distance": risk.get(nid),
-    } for i, nid in enumerate(node_ids)]
-    return {"scores": scores, "clusters": clusters,
-            "sybil_clusters": [c for c in clusters if c["sybil"]]}
+    scores = [
+        {
+            "node_id": nid,
+            "trust": trust[i],
+            "sybil": comm[i] in sybil_clusters,
+            "cluster": comm[i],
+            "risk_distance": risk.get(nid),
+        }
+        for i, nid in enumerate(node_ids)
+    ]
+    return {
+        "scores": scores,
+        "clusters": clusters,
+        "sybil_clusters": [c for c in clusters if c["sybil"]],
+    }

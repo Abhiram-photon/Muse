@@ -39,9 +39,10 @@ jobs:
         run: forge --version && cast --version && anvil --version
       - name: Install forge-std (vendored locally, gitignored)
         run: forge install foundry-rs/forge-std@v1.18.0 --no-git
-      # No `forge fmt --check` step: the tree is not fmt-clean under
-      # forge 1.11.0 (checked locally; diffs in src/, test/, script/).
-      # Add the step once the contracts are formatted in one pass.
+      # No `forge fmt --check` step yet: Foundry v1.11.0 formatting was not
+      # verified in this execution-only workspace. Add the step after a
+      # target-toolchain format pass; temporary Forge 1.7.1 tests do not
+      # establish v1.11.0 formatting compatibility.
       - name: Forge build
         run: forge build --sizes
       - name: Forge test (unit + fuzz + invariant, CI profile)
@@ -125,8 +126,8 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          VITE_GATEWAY_URL: http://localhost:4021
-          VITE_GRAPH_URL: http://localhost:8000
+          VITE_GATEWAY_URL: /gateway
+          VITE_GRAPH_URL: /graph-engine
       - name: Test (vitest)
         run: npm exec vitest run
 
@@ -152,8 +153,8 @@ jobs:
             # VITE_* are dashboard-only (baked into its browser bundle);
             # do not pass them to the other images.
             build-args: |
-              VITE_GATEWAY_URL=http://localhost:4021
-              VITE_GRAPH_URL=http://localhost:8000
+              VITE_GATEWAY_URL=/gateway
+              VITE_GRAPH_URL=/graph-engine
     steps:
       - uses: actions/checkout@v4
       - name: Set up Docker Buildx

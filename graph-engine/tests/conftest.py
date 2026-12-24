@@ -24,12 +24,33 @@ def client(tmp_path):
 
 def seed_basic_graph(client: TestClient) -> None:
     """Verified operator endorses AGENT; AGENT pays SELLER."""
-    resp = client.post("/ingest/events", headers=ADMIN, json={"events": [
-        {"kind": "validation", "agent": AGENT, "validator": OPERATOR,
-         "passed": True, "humanVerified": False},
-        {"kind": "agent-card", "wallet": OPERATOR, "name": "operator",
-         "verified": True, "endpoints": []},
-        {"kind": "payment", "agent": AGENT, "seller": SELLER,
-         "amountAtomic": "2000", "resourceUrl": "http://localhost:4021/api/market-alpha"},
-    ]})
+    resp = client.post(
+        "/ingest/events",
+        headers=ADMIN,
+        json={
+            "events": [
+                {
+                    "kind": "validation",
+                    "agent": AGENT,
+                    "validator": OPERATOR,
+                    "passed": True,
+                    "humanVerified": False,
+                },
+                {
+                    "kind": "agent-card",
+                    "wallet": OPERATOR,
+                    "name": "operator",
+                    "verified": True,
+                    "endpoints": [],
+                },
+                {
+                    "kind": "payment",
+                    "agent": AGENT,
+                    "seller": SELLER,
+                    "amountAtomic": "2000",
+                    "resourceUrl": "http://localhost:4021/api/market-alpha",
+                },
+            ]
+        },
+    )
     assert resp.status_code == 200, resp.text

@@ -529,6 +529,60 @@ contract UpgradesTest is Test {
         assertEq(spentDay, 200_000);
     }
 
+    /// A reservation must not bypass a quarantine/allowlist change made
+    /// after the lock was created. Release remains available for refund.
+    function testSettleReservationRechecksSellerLists() public {
+        uint256 deniedId = vault.reserveFunds(agent, seller, 1000, 600, bytes32(0), false);
+        vault.setSellerDenied(agent, seller, true);
+        vm.expectRevert(
+            abi.encodeWithSelector(AllowanceVault.SellerDeniedError.selector, agent, seller)
+        );
+        vault.settleReservation(deniedId);
+        vault.releaseReservation(deniedId);
+
+        vault.setSellerDenied(agent, seller, false);
+        uint256 removedId = vault.reserveFunds(agent, seller, 1000, 600, bytes32(0), false);
+        vault.setSellerAllowed(agent, seller, false);
+        vm.expectRevert(
+            abi.encodeWithSelector(AllowanceVault.SellerNotAllowed.selector, agent, seller)
+        );
+        vault.settleReservation(removedId);
+        vault.releaseReservation(removedId);
+        assertEq(usdc.balanceOf(seller), 0);
+    }
+
+    /// Revocation/expiry is instantaneous for an already reserved session
+    /// payment too; the lock can still be released and refunded.
+    function testSettleReservationRechecksSessionRevocation() public {
+        uint256 sessionId = _registerSession(10, 100_000, 3600);
+        uint256 id = vault.reserveFundsWithSession(
+            agent, seller, 1000, 600, bytes32(0), false, sessionId, toolHash
+        );
+        vault.revokeSessionKey(sessionId);
+        vm.expectRevert(abi.encodeWithSelector(AllowanceVault.SessionRevokedError.selector, sessionId));
+        vault.settleReservation(id);
+        vault.releaseReservation(id);
+        assertEq(usdc.balanceOf(seller), 0);
+    }
+
+    /// A session can expire while its reservation is still active. Settlement
+    /// must fail closed, but the reservation remains releasable for refund.
+    function testSettleReservationRechecksSessionExpiry() public {
+        uint256 sessionId = _registerSession(10, 100_000, 60);
+        uint256 id = vault.reserveFundsWithSession(
+            agent, seller, 1000, 600, bytes32(0), false, sessionId, toolHash
+        );
+        vm.warp(block.timestamp + 61);
+        vm.expectRevert(abi.encodeWithSelector(
+            AllowanceVault.SessionExpiredError.selector, sessionId, 1_700_000_060
+        ));
+        vault.settleReservation(id);
+        vault.releaseReservation(id);
+        assertEq(usdc.balanceOf(seller), 0);
+        (uint256 balance,,,,,,) = vault.agentState(agent);
+        assertEq(balance, 100_000_000);
+    }
+
     /// G5: only agent/owner/operator may settle a reservation.
     function testSettleReservationCallerRestriction() public {
         uint256 id = vault.reserveFunds(agent, seller, 2000, 600, bytes32(0), false);

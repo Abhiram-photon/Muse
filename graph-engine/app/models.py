@@ -4,9 +4,10 @@ Bounds here are security controls, not just validation: unbounded lists
 (events, chain-ingest targets) and unbounded stress sizes are memory/RPC
 amplification vectors, and amountAtomic must be a non-negative integer
 string (a negative amount would slip past cap comparisons)."""
+
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -14,8 +15,9 @@ _ADDRESS = r"^0x[0-9a-fA-F]{40}$"
 
 
 class IngestPoliciesRequest(BaseModel):
-    path: Optional[str] = Field(None, max_length=512,
-                                description="Policies directory; defaults to POLICIES_DIR")
+    path: str | None = Field(
+        None, max_length=512, description="Policies directory; defaults to POLICIES_DIR"
+    )
 
 
 class IngestEventsRequest(BaseModel):
@@ -23,23 +25,31 @@ class IngestEventsRequest(BaseModel):
 
 
 class IngestChainRequest(BaseModel):
-    agents: list[str] = Field(default_factory=list, max_length=100,
-                              description="Agent addresses to read agentState for")
+    agents: list[str] = Field(
+        default_factory=list,
+        max_length=100,
+        description="Agent addresses to read agentState for",
+    )
     escrowIds: list[int] = Field(default_factory=list, max_length=100)
-    agentIds: list[int] = Field(default_factory=list, max_length=100,
-                               description="ERC-8004 agent ids for registry reads")
+    agentIds: list[int] = Field(
+        default_factory=list,
+        max_length=100,
+        description="ERC-8004 agent ids for registry reads",
+    )
     validationRequestIds: list[str] = Field(
-        default_factory=list, max_length=100,
+        default_factory=list,
+        max_length=100,
         description="Known ValidationRegistry requestIds (bytes32 hex); the "
-                    "registry has no enumeration API")
+        "registry has no enumeration API",
+    )
 
 
 class GuardrailCheckRequest(BaseModel):
     agent: str = Field(pattern=_ADDRESS)
     seller: str = Field(pattern=_ADDRESS)
     amountAtomic: str = Field(default="0", pattern=r"^\d{1,30}$")
-    resourceUrl: Optional[str] = Field(None, max_length=2048)
-    correlationId: Optional[str] = Field(None, max_length=128)
+    resourceUrl: str | None = Field(None, max_length=2048)
+    correlationId: str | None = Field(None, max_length=128)
 
 
 class GuardrailCheckResponse(BaseModel):
@@ -50,7 +60,7 @@ class GuardrailCheckResponse(BaseModel):
     sybilFlag: bool
     velocityAnomaly: bool
     contradictions: int
-    riskDistance: Optional[float] = None
+    riskDistance: float | None = None
 
 
 class RemediationPlanRequest(BaseModel):
@@ -80,9 +90,9 @@ class NodeOut(BaseModel):
     type: str
     label: str
     props: dict[str, Any] = Field(default_factory=dict)
-    trust: Optional[float] = None
+    trust: float | None = None
     sybil: bool = False
-    cluster: Optional[int] = None
+    cluster: int | None = None
 
 
 class EdgeOut(BaseModel):
@@ -161,14 +171,18 @@ class IngestChainResponse(BaseModel):
     registryAgents: int
     reputation: int = Field(description="Reputation summaries read via getSummary")
     reputationFeedback: int = Field(
-        description="Total non-revoked feedback entries across those summaries")
+        description="Total non-revoked feedback entries across those summaries"
+    )
     validation: int = Field(description="Validation records read via getValidation")
     skippedRegistries: list[str] = Field(
         default_factory=list,
-        description="Registries/records not read, with the reason (never silent)")
-    validationIdentityRegistry: Optional[str] = Field(
-        None, description="Identity registry the validation registry is wired "
-                          "to, when checked without request ids")
+        description="Registries/records not read, with the reason (never silent)",
+    )
+    validationIdentityRegistry: str | None = Field(
+        None,
+        description="Identity registry the validation registry is wired "
+        "to, when checked without request ids",
+    )
     nodes: int
     edges: int
 
@@ -182,14 +196,14 @@ class GraphSearchResponse(BaseModel):
 
 
 class NodeDetailResponse(NodeOut):
-    riskDistance: Optional[float] = None
+    riskDistance: float | None = None
     inbound: list[EdgeOut]
     outbound: list[EdgeOut]
 
 
 class GraphPathResponse(BaseModel):
     path: list[str]
-    distance: Optional[float] = None
+    distance: float | None = None
 
 
 class TrustResponse(BaseModel):
@@ -197,8 +211,8 @@ class TrustResponse(BaseModel):
     nodeId: str
     trust: float
     sybil: bool
-    cluster: Optional[int] = None
-    riskDistance: Optional[float] = None
+    cluster: int | None = None
+    riskDistance: float | None = None
 
 
 class RecomputeClusterOut(BaseModel):
@@ -239,13 +253,17 @@ class RemediationApplyResponse(BaseModel):
     applied: list[AppliedActionOut]
     onChain: bool
     txHashes: list[str]
-    status: str = Field(description="'resolved', or 'partial'/'failed' when "
-                                    "applicable on-chain actions errored and "
-                                    "the contradiction was left open")
-    onChainErrors: Optional[list[str]] = None
+    status: str = Field(
+        description="'resolved', or 'partial'/'failed' when "
+        "applicable on-chain actions errored and "
+        "the contradiction was left open"
+    )
+    onChainErrors: list[str] | None = None
     retryable: bool = Field(
-        False, description="True when status is partial/failed: re-apply "
-                           "is allowed and expected")
+        False,
+        description="True when status is partial/failed: re-apply "
+        "is allowed and expected",
+    )
 
 
 class QuarantineResponse(BaseModel):
@@ -254,8 +272,9 @@ class QuarantineResponse(BaseModel):
     nodeId: str
     onChain: bool
     txHashes: list[str] = Field(
-        description="Every setSellerDenied tx (one per paying agent)")
-    onChainErrors: Optional[list[str]] = None
+        description="Every setSellerDenied tx (one per paying agent)"
+    )
+    onChainErrors: list[str] | None = None
 
 
 class FreezeResponse(BaseModel):
@@ -264,7 +283,7 @@ class FreezeResponse(BaseModel):
     nodeId: str
     onChain: bool
     txHashes: list[str]
-    onChainErrors: Optional[list[str]] = None
+    onChainErrors: list[str] | None = None
 
 
 class StressSeedResponse(BaseModel):
@@ -294,10 +313,14 @@ class StressSeedResponse(BaseModel):
 
 # -- Time-Travel Incident Replay (/timeline/*) ------------------------------
 class TimelineRangeResponse(BaseModel):
-    minTs: Optional[str] = Field(None, description="Earliest recorded timestamp (ISO-8601 UTC), null when empty")
-    maxTs: Optional[str] = Field(None, description="Latest recorded timestamp (ISO-8601 UTC), null when empty")
-    minTsMs: Optional[int] = Field(None, description="minTs as epoch milliseconds")
-    maxTsMs: Optional[int] = Field(None, description="maxTs as epoch milliseconds")
+    minTs: str | None = Field(
+        None, description="Earliest recorded timestamp (ISO-8601 UTC), null when empty"
+    )
+    maxTs: str | None = Field(
+        None, description="Latest recorded timestamp (ISO-8601 UTC), null when empty"
+    )
+    minTsMs: int | None = Field(None, description="minTs as epoch milliseconds")
+    maxTsMs: int | None = Field(None, description="maxTs as epoch milliseconds")
     eventCount: int = Field(description="Payment/reputation/etc. events recorded")
     timelineEntries: int = Field(description="eventCount + graph-mutation log entries")
 
@@ -313,7 +336,7 @@ class SybilClusterOut(BaseModel):
 
 
 class TimelineContradictionOut(ContradictionOut):
-    createdAtMs: Optional[int] = None
+    createdAtMs: int | None = None
 
 
 class TimelineCounts(BaseModel):
@@ -361,19 +384,21 @@ class TimelineDiffResponse(BaseModel):
 
 
 class TimelineEventOut(BaseModel):
-    id: str = Field(description="'event:<id>' for payment/reputation events, 'log:<id>' for graph mutations")
+    id: str = Field(
+        description="'event:<id>' for payment/reputation events, 'log:<id>' for graph mutations"
+    )
     ts: str
     tsMs: int
     kind: str
     type: str = Field(description="Alias of kind")
-    entityId: Optional[str] = None
+    entityId: str | None = None
     summary: str
     nodeIds: list[str] = Field(default_factory=list)
-    agent: Optional[str] = None
-    seller: Optional[str] = None
-    amountAtomic: Optional[int] = None
-    resourceUrl: Optional[str] = None
-    correlationId: Optional[str] = None
+    agent: str | None = None
+    seller: str | None = None
+    amountAtomic: int | None = None
+    resourceUrl: str | None = None
+    correlationId: str | None = None
     props: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -384,7 +409,7 @@ class TimelineEventsResponse(BaseModel):
     count: int
     total: int
     truncated: bool
-    from_: Optional[str] = Field(None, alias="from")
-    to: Optional[str] = None
-    fromMs: Optional[int] = None
-    toMs: Optional[int] = None
+    from_: str | None = Field(None, alias="from")
+    to: str | None = None
+    fromMs: int | None = None
+    toMs: int | None = None

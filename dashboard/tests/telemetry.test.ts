@@ -8,6 +8,9 @@ describe('telemetry parsing', () => {
   it('builds ws URL without token; token rides the subprotocol', () => {
     expect(buildTelemetryUrl('http://localhost:4021'))
       .toBe('ws://localhost:4021/ws/telemetry');
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    expect(buildTelemetryUrl('/gateway'))
+      .toBe(`${protocol}//${window.location.host}/gateway/ws/telemetry`);
     expect(buildTelemetryUrl('https://gw.example.com/'))
       .toBe('wss://gw.example.com/ws/telemetry');
     const proto = telemetryProtocol('s3cret-token');

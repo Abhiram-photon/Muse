@@ -950,7 +950,11 @@ contract AllowanceVault {
         if (res.state != ReservationState.Active) revert ReservationNotActive(reservationId, res.state);
         if (block.timestamp >= res.expiresAt) revert ReservationExpired(reservationId, res.expiresAt);
         AgentConfig storage cfg = _configured(res.agent);
-        if (cfg.frozen) revert AgentFrozenError(res.agent);
+        // Reservations are commitments, but they are not permission to
+        // bypass a later kill-switch or seller quarantine. Recheck the
+        // same policy as direct settlement before moving any funds.
+        _requireSettleable(res.agent, res.seller, cfg);
+        _requireSessionActive(res.sessionId);
         res.state = ReservationState.Settled;
         cfg.reservedTotal -= res.amount;
         // paymentRef stays mapped after settlement: replaying it must
@@ -1105,6 +1109,18 @@ contract AllowanceVault {
         if (!pol.exists) return;
         if (pol.callsUsed > 0) pol.callsUsed -= 1;
         pol.spent = pol.spent >= amount ? pol.spent - amount : 0;
+    }
+
+    /// @dev A reserved session payment is still subject to revocation and
+    ///      expiry at settlement. Release remains available so the lock can
+    ///      always be refunded after either terminal policy change.
+    function _requireSessionActive(uint256 sessionId) internal view {
+        if (sessionId == 0) return;
+        SessionPolicy storage pol = _session(sessionId);
+        if (pol.revoked) revert SessionRevokedError(sessionId);
+        if (block.timestamp >= pol.expiresAt) {
+            revert SessionExpiredError(sessionId, pol.expiresAt);
+        }
     }
 
     /// @dev Undo a cap charge on release. A counter is decremented only

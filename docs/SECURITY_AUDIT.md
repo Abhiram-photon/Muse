@@ -20,20 +20,19 @@ caching/batching).
   it mutates, what an unauthenticated or rogue-agent caller gains.
 - Every Critical/High and feasible Medium finding was fixed in code with a
   regression test in the owning suite; test suites re-run in full (below).
-- Static analysis: **Slither 0.11.6 was installed and run**
-  (`pip install slither-analyzer` in a throwaway venv;
-  `slither . --config-file contracts/slither.config.json`, forge/solc
-  0.8.39). Result: **12 results, all informational** — `timestamp`
-  comparisons (expiry/window logic, intended), `assembly` in the two ECDSA
-  recovery helpers (calldata sig parsing), `uninitialized-local` (Solidity
-  default-init), `unused-return` (existence checks via `ownerOf`). No
-  high/medium/low detector findings. Slither is not a substitute for the
-  manual review; it found none of the findings below, all of which are
-  authorization/logic issues outside its detector set.
-- Not done: no live-service probing (services on 4021/8000/8545 were left
-  untouched), no Docker build (docker unavailable in this environment;
-  compose/Dockerfiles verified by inspection + YAML parse), no formal
-  verification, no dependency CVE audit beyond lockfile presence.
+- Static analysis (historical audit run, not rerun in the final
+  execution-only pass): **Slither 0.11.6 / solc 0.8.39** produced **37
+  results**, dispositioned in [SLITHER.md](SLITHER.md); no high-severity
+  detector finding was reported. This is not a substitute for the manual
+  review, and no new Slither/CI result is claimed in the final table below.
+- Not done in this execution-only pass: no live-service probing (services
+  on 4021/8000/8545 were left untouched), no Docker build (Docker is
+  unavailable; compose/Dockerfiles were reviewed and YAML-parse checked),
+  no browser run, no target-runtime run (local Node/Python are below the
+  project targets), no Foundry v1.11.0 run, and no formal verification.
+  The final local verification below does include production npm audits and
+  graph `pip-audit`; those results are environment-specific, not a live-stack
+  or CI claim.
 
 ## Findings
 
@@ -69,6 +68,8 @@ failure; Low/Info = hardening, residual, or verified-good.
 | SEC-23 | Info | dashboard XSS | **Verified good.** No `dangerouslySetInnerHTML`/`innerHTML`/`eval`; node labels, diffs, props render as React text or canvas `fillText`; no user-controlled `href`s. Added CSP + `nosniff`/frame/referrer headers in nginx as defense in depth. | CSP headers in `dashboard/nginx.conf`. | `dashboard/tests/components.test.tsx`; build |
 | SEC-24 | Info | spend-cap TOCTOU | **Verified good.** Gateway accountant serializes per agent with reservations counting immediately (100-concurrent test settles exactly at cap); nonce consume is synchronous-atomic; ledger/chain re-check sequence/nonce authoritatively, so concurrent duplicates settle once. Vault fixed windows can allow ~2× cap across a window boundary (documented approximation; gateway enforces exact rolling windows). | No change beyond SEC-07 ordering. | Existing concurrency tests + `security.test.ts` duplicate-settle test |
 | SEC-25 | Info | secrets in repo | Dev keys/tokens are public Anvil values, clearly labelled local-only in code, `.env.example`, compose; `.env` gitignored; all Dockerfiles run non-root. | No change beyond SEC-06/11. | Inspection |
+| SEC-26 | **High** | gateway implicit session payments | A payment signed by a registered session key could be accounted to the session key instead of its registered agent, and the chain path could reuse the wrong authorization signature. | Separate the response payer from the funds-owning agent; local accounting/reservation/freeze checks use the agent. Chain mode requires the vault `SessionPayment` EIP-712 proof and `reserveSessionPayment` route rather than reusing the USDC authorization. | `gateway/test/upgrades.test.ts` implicit-session balance regression; `gateway/test/session-payment.test.ts` mocked-RPC/calldata and wrong-agent signature regressions. No live-chain validation is claimed. |
+| SEC-27 | Low | gateway lock expiry | A lock TTL was calculated before an asynchronous reservation but its final timestamp used a later clock reading, allowing a few milliseconds beyond the signed session-proof expiry. | Capture the lock creation time once and cap the final `expiresAtMs` by the session-proof expiry. | `gateway/test/upgrades.test.ts::session proof expiry bounds an existing lock` |
 
 ## Residual risks (accepted, documented)
 
@@ -113,8 +114,10 @@ failure; Low/Info = hardening, residual, or verified-good.
    backend — chain `authorizationState` or a fresh local ledger).
    Multi-instance deployment needs shared stores.
 9. **Event-buffer audit loss**: graph guardrail attempt events buffer in
-   memory and drop oldest past 10k if SQLite wedges; a crash loses
-   unflushed attempts (velocity re-seed may undercount briefly).
+   memory. Flush failures retain the batch, and overflow returns 503 rather
+   than silently dropping older attempts; however, a crash before the durable
+   flush can still lose unflushed attempts (velocity re-seed may undercount
+   briefly).
 10. **Supply chain**: base images use floating tags (`node:24-alpine`,
     `python:3.12-slim`, `ghcr.io/foundry-rs/foundry:latest`,
     `nginx:alpine`). Pin digests before any shared deployment.
@@ -151,19 +154,25 @@ failure; Low/Info = hardening, residual, or verified-good.
 - [ ] Re-audit after any change to auth boundaries, voucher/escrow
       semantics, or trust thresholds; keep regression tests green.
 
-## Verification (this change)
+## Final execution-only verification (2026-12-24)
 
-| Suite | Command | Result |
+The following are the checks executed in this workspace. They are not a
+claim that the target-runtime CI, live stack, Docker, or browser checks ran.
+
+| Layer | Executed check | Result |
 |---|---|---|
-| contracts | `cd contracts && PATH=$HOME/.foundry/bin:$PATH forge test` | 39 passed (36 baseline + 3 new) |
-| gateway | `cd gateway && npm run typecheck && npm test && npm run build` | 32 passed (24 + 8 new), typecheck/build clean |
-| graph-engine | `cd graph-engine && .venv/bin/python -m pytest -q` | 42 passed (31 + 11 new) |
-| dashboard | `cd dashboard && npm test && npm run build` | 26 passed (25 + 1 new), build clean |
-| static analysis | `slither . --config-file contracts/slither.config.json` (0.11.6) | 12 informational, 0 high/medium/low |
+| contracts | Temporary Forge 1.7.1 + solc 0.8.39: `forge test --use /tmp/muse-solc-0.8.39 --offline` | **Pass:** 5 suites, 70 tests; invariant 64 runs/2,048 calls, 0 reverts. Not Foundry v1.11.0 verification. |
+| gateway | `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 7 files/84 tests; typecheck/build clean; 0 production vulnerabilities. |
+| graph-engine | Ruff check/format, `mypy --strict app`, `pytest -q`, `pip-audit` | **Pass:** 79 tests; Ruff/format clean; strict mypy clean; 0 known vulnerabilities with setuptools 84.2.1 pinned in `requirements.txt`. One Starlette deprecation warning remains. |
+| dashboard | `npm run typecheck && npm run build && npm test && npm audit --omit=dev` | **Pass:** 5 files/55 tests; typecheck/build clean; 0 production vulnerabilities. One jsdom pool warning remains. |
+| target/CI | Node 24, Python 3.12, Foundry v1.11.0, Slither/CI workflow | **Not run** in this sandbox; no Pass is claimed. |
+| live integration | Live services/chain, Docker/Compose, nginx proxy, browser | **Not run**; configuration was reviewed statically only. |
 
-ABIs in `contracts/abi/` regenerated for the new `MAX_ESCROW_DURATION` /
-`deployer` surface. `docs/INTERFACES.md` updated for escrow-open auth,
-graph admin endpoints, WS subprotocol token, and seller-list roles.
+The earlier stage tables in this document are historical checkpoints; this
+final table supersedes their counts. ABI/interface documentation was updated
+for the escrow, admin, telemetry, and seller-list changes. The new implicit
+session chain path has mocked-RPC/calldata coverage only; it has not been
+exercised against a live vault.
 
 
 ## Stage 2 upgrade audit addendum (2026-12-24)
@@ -213,11 +222,10 @@ The four Stage 2 upgrades were built adversarially and regression-tested:
   invalid timestamps 422. Cold snapshot at stress scale ~0.5s (Louvain
   recompute), cached revisits 25–75ms.
 
-Updated suites after Stage 2: forge 62/62, gateway vitest 51/51 +
-typecheck/build, graph-engine pytest 57/57, dashboard vitest 50/50 +
-build. After the audit pass below: forge 67/67, gateway vitest 73/73 +
-typecheck/build, graph-engine pytest 72/72, dashboard vitest 53/53 +
-typecheck/build (265 total, all green, 0 skipped). OpenAPI re-exported: gateway 29 paths, graph-engine 24 paths.
+Earlier stage checkpoints are historical, not the final verification result.
+See **Final execution-only verification** below for the
+current executed counts and explicit not-run limitations. OpenAPI re-export:
+gateway 29 paths, graph-engine 24 paths.
 
 ## Audit-pass addendum (2026-12-24)
 
