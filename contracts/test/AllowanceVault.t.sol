@@ -39,9 +39,15 @@ contract ReentrantToken {
         return true;
     }
 
-    function transferWithAuthorization(address from, address to, uint256 value, uint256, uint256, bytes32, bytes calldata)
-        external
-    {
+    function transferWithAuthorization(
+        address from,
+        address to,
+        uint256 value,
+        uint256,
+        uint256,
+        bytes32,
+        bytes calldata
+    ) external {
         _tryReenter();
         balanceOf[from] -= value;
         balanceOf[to] += value;
@@ -194,9 +200,7 @@ contract AllowanceVaultTest is Test {
         }
         vm.warp(block.timestamp + 1 hours + 1); // fresh hour, daily still full
         bytes memory sigDOver = _exactSig(seller, 1_000_000, keccak256("d-over"));
-        vm.expectRevert(
-            abi.encodeWithSelector(AllowanceVault.DailyCapExceeded.selector, 21_000_000, 20_000_000)
-        );
+        vm.expectRevert(abi.encodeWithSelector(AllowanceVault.DailyCapExceeded.selector, 21_000_000, 20_000_000));
         vault.settleExact(agent, seller, 1_000_000, 0, block.timestamp + 3600, keccak256("d-over"), sigDOver);
 
         vm.warp(block.timestamp + 1 days + 1);
@@ -367,11 +371,7 @@ contract AllowanceVaultTest is Test {
     }
 
     function testOpenEscrowValidBeforeCapped() public {
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                AllowanceVault.InvalidValidBefore.selector, block.timestamp + 31 days
-            )
-        );
+        vm.expectRevert(abi.encodeWithSelector(AllowanceVault.InvalidValidBefore.selector, block.timestamp + 31 days));
         vault.openEscrow(agent, seller, 1_000, block.timestamp + 31 days);
         uint256 id = vault.openEscrow(agent, seller, 1_000, block.timestamp + 30 days);
         assertGt(id, 0);

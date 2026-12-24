@@ -68,7 +68,9 @@ contract RegistriesTest is Test {
         bytes memory b = bytes(s);
         uint256 len = 7 + bytes(vm.toString(block.chainid)).length + 1;
         bytes memory out = new bytes(len);
-        for (uint256 i = 0; i < len; i++) out[i] = b[i];
+        for (uint256 i = 0; i < len; i++) {
+            out[i] = b[i];
+        }
         return string(out);
     }
 
@@ -119,17 +121,13 @@ contract RegistriesTest is Test {
     // ---------------------------------------------------------- reputation
     function testSelfFeedbackRevertsOwnerOperatorWallet() public {
         vm.prank(agentOwner);
-        vm.expectRevert(
-            abi.encodeWithSelector(ReputationRegistry.SelfFeedbackForbidden.selector, agentId, agentOwner)
-        );
+        vm.expectRevert(abi.encodeWithSelector(ReputationRegistry.SelfFeedbackForbidden.selector, agentId, agentOwner));
         reputation.giveFeedback(agentId, 5, 0, "quality", "", "", "", bytes32(0));
 
         vm.prank(agentOwner);
         identity.approve(operator, agentId);
         vm.prank(operator);
-        vm.expectRevert(
-            abi.encodeWithSelector(ReputationRegistry.SelfFeedbackForbidden.selector, agentId, operator)
-        );
+        vm.expectRevert(abi.encodeWithSelector(ReputationRegistry.SelfFeedbackForbidden.selector, agentId, operator));
         reputation.giveFeedback(agentId, 5, 0, "quality", "", "", "", bytes32(0));
 
         vm.prank(agentOwner);
@@ -139,9 +137,7 @@ contract RegistriesTest is Test {
         reputation.giveFeedback(agentId, 5, 0, "quality", "", "", "", bytes32(0));
 
         vm.prank(agentWallet);
-        vm.expectRevert(
-            abi.encodeWithSelector(ReputationRegistry.SelfFeedbackForbidden.selector, agentId, agentWallet)
-        );
+        vm.expectRevert(abi.encodeWithSelector(ReputationRegistry.SelfFeedbackForbidden.selector, agentId, agentWallet));
         reputation.giveFeedback(agentId, 5, 0, "quality", "", "", "", bytes32(0));
     }
 
@@ -212,8 +208,8 @@ contract RegistriesTest is Test {
         reputation.giveFeedback(agentId, int128(b), decB, "", "", "", "", bytes32(0));
         (uint64 count, int128 value, uint8 dec) = reputation.getSummary(agentId, new address[](0), "", "");
         uint8 expectedDec = decA > decB ? decA : decB;
-        int256 expected = int256(a) * int256(10 ** uint256(expectedDec - decA))
-            + int256(b) * int256(10 ** uint256(expectedDec - decB));
+        int256 expected = int256(a) * int256(10 ** uint256(expectedDec - decA)) + int256(b)
+            * int256(10 ** uint256(expectedDec - decB));
         assertEq(count, 2);
         assertEq(dec, expectedDec);
         assertEq(int256(value), expected);
@@ -266,7 +262,9 @@ contract RegistriesTest is Test {
         assertEq(value, 30);
 
         address[] memory tooMany = new address[](65);
-        for (uint256 i = 0; i < tooMany.length; i++) tooMany[i] = clientA;
+        for (uint256 i = 0; i < tooMany.length; i++) {
+            tooMany[i] = clientA;
+        }
         vm.expectRevert(
             abi.encodeWithSelector(ReputationRegistry.SummaryTooManyClients.selector, uint256(65), uint256(64))
         );

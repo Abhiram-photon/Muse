@@ -35,10 +35,8 @@ jobs:
         run: forge --version && cast --version && anvil --version
       - name: Install forge-std (vendored locally, gitignored)
         run: forge install foundry-rs/forge-std@v1.18.0 --no-git
-      # No `forge fmt --check` step yet: Foundry v1.11.0 formatting was not
-      # verified in this execution-only workspace. Add the step after a
-      # target-toolchain format pass; temporary Forge 1.7.1 tests do not
-      # establish v1.11.0 formatting compatibility.
+      - name: Forge format check (project sources only)
+        run: forge fmt --check src test script
       - name: Forge build
         run: forge build --sizes
       - name: Forge test (unit + fuzz + invariant, CI profile)
@@ -184,6 +182,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the gateway smoke client
+        working-directory: gateway
+        run: |
+          npm ci
+          npm run build
       - name: Build and start the full stack
         run: docker compose up --build -d
       - name: Wait for service health
@@ -198,6 +204,27 @@ jobs:
           done
           docker compose logs
           exit 1
+      - name: Export Compose deployment addresses
+        run: |
+          for attempt in $(seq 1 60); do
+            if docker compose exec -T anvil cat /deployments/local.json \
+                > /tmp/muse-compose-deployments.json 2>/dev/null \
+                && python3 -c 'import json; d=json.load(open("/tmp/muse-compose-deployments.json")); assert d["allowanceVault"]' \
+                2>/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: Run implicit-session chain smoke
+        working-directory: gateway
+        env:
+          GATEWAY_URL: http://127.0.0.1:4021
+          GRAPH_ENGINE_URL: http://127.0.0.1:8000
+          RPC_URL: http://127.0.0.1:8545
+          DEPLOYMENTS_PATH: /tmp/muse-compose-deployments.json
+        run: node scripts/session-chain-smoke.mjs
       - name: Run live smoke scenarios
         run: ./scripts/smoke.sh
       - name: Stop the stack and remove demo volumes

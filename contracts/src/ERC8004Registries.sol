@@ -162,10 +162,7 @@ contract IdentityRegistry is IIdentityRegistry {
         address owner_ = ownerOf(tokenId);
         if (owner_ != from) revert TransferFromIncorrectOwner(from, tokenId);
         if (to == address(0)) revert ZeroAddress();
-        if (
-            msg.sender != owner_ && msg.sender != _tokenApprovals[tokenId]
-                && !_operatorApprovals[owner_][msg.sender]
-        ) {
+        if (msg.sender != owner_ && msg.sender != _tokenApprovals[tokenId] && !_operatorApprovals[owner_][msg.sender]) {
             revert NotOwnerOrApproved(msg.sender, tokenId);
         }
         delete _tokenApprovals[tokenId];
@@ -192,10 +189,7 @@ contract IdentityRegistry is IIdentityRegistry {
 
     function _requireOwnerOrApproved(uint256 agentId) internal view {
         address owner_ = ownerOf(agentId);
-        if (
-            msg.sender != owner_ && msg.sender != _tokenApprovals[agentId]
-                && !_operatorApprovals[owner_][msg.sender]
-        ) {
+        if (msg.sender != owner_ && msg.sender != _tokenApprovals[agentId] && !_operatorApprovals[owner_][msg.sender]) {
             revert NotOwnerOrApproved(msg.sender, agentId);
         }
     }
@@ -203,7 +197,9 @@ contract IdentityRegistry is IIdentityRegistry {
     function _uintToString(uint256 value) internal pure returns (string memory) {
         if (value == 0) return "0";
         uint256 digits = 0;
-        for (uint256 t = value; t != 0; t /= 10) digits++;
+        for (uint256 t = value; t != 0; t /= 10) {
+            digits++;
+        }
         bytes memory buf = new bytes(digits);
         while (value != 0) {
             buf[--digits] = bytes1(uint8(48 + (value % 10)));
@@ -326,9 +322,18 @@ contract ReputationRegistry {
         )
     {
         Feedback storage f = _entry(agentId, client, index);
-        return (
-            f.value, f.valueDecimals, f.tag1, f.tag2, f.endpoint, f.feedbackURI, f.feedbackHash, f.revoked, f.timestamp
-        );
+        return
+            (
+                f.value,
+                f.valueDecimals,
+                f.tag1,
+                f.tag2,
+                f.endpoint,
+                f.feedbackURI,
+                f.feedbackHash,
+                f.revoked,
+                f.timestamp
+            );
     }
 
     function feedbackCount(uint256 agentId, address client) external view returns (uint64) {
@@ -346,7 +351,8 @@ contract ReputationRegistry {
         returns (uint64 count, int128 summaryValue, uint8 summaryValueDecimals)
     {
         // Unknown agent reverts even for an empty summary.
-        try identityRegistry.ownerOf(agentId) returns (address) {} catch {
+        try identityRegistry.ownerOf(agentId) returns (address) {}
+        catch {
             revert UnknownAgent(agentId);
         }
         if (clients.length > MAX_SUMMARY_CLIENTS) {
@@ -533,10 +539,7 @@ contract ValidationRegistry {
         }
         // No self-dealing: the validator must be independent of the agent
         // (not its owner or wallet) and of the requester.
-        if (
-            validator == owner_ || validator == _identityRegistry.agentWallet(agentId)
-                || validator == msg.sender
-        ) {
+        if (validator == owner_ || validator == _identityRegistry.agentWallet(agentId) || validator == msg.sender) {
             revert SelfValidationForbidden(agentId, validator);
         }
         requestId = keccak256(abi.encode(agentId, validator, msg.sender, requestHash, _requestNonce++));

@@ -534,18 +534,14 @@ contract UpgradesTest is Test {
     function testSettleReservationRechecksSellerLists() public {
         uint256 deniedId = vault.reserveFunds(agent, seller, 1000, 600, bytes32(0), false);
         vault.setSellerDenied(agent, seller, true);
-        vm.expectRevert(
-            abi.encodeWithSelector(AllowanceVault.SellerDeniedError.selector, agent, seller)
-        );
+        vm.expectRevert(abi.encodeWithSelector(AllowanceVault.SellerDeniedError.selector, agent, seller));
         vault.settleReservation(deniedId);
         vault.releaseReservation(deniedId);
 
         vault.setSellerDenied(agent, seller, false);
         uint256 removedId = vault.reserveFunds(agent, seller, 1000, 600, bytes32(0), false);
         vault.setSellerAllowed(agent, seller, false);
-        vm.expectRevert(
-            abi.encodeWithSelector(AllowanceVault.SellerNotAllowed.selector, agent, seller)
-        );
+        vm.expectRevert(abi.encodeWithSelector(AllowanceVault.SellerNotAllowed.selector, agent, seller));
         vault.settleReservation(removedId);
         vault.releaseReservation(removedId);
         assertEq(usdc.balanceOf(seller), 0);
@@ -555,9 +551,7 @@ contract UpgradesTest is Test {
     /// payment too; the lock can still be released and refunded.
     function testSettleReservationRechecksSessionRevocation() public {
         uint256 sessionId = _registerSession(10, 100_000, 3600);
-        uint256 id = vault.reserveFundsWithSession(
-            agent, seller, 1000, 600, bytes32(0), false, sessionId, toolHash
-        );
+        uint256 id = vault.reserveFundsWithSession(agent, seller, 1000, 600, bytes32(0), false, sessionId, toolHash);
         vault.revokeSessionKey(sessionId);
         vm.expectRevert(abi.encodeWithSelector(AllowanceVault.SessionRevokedError.selector, sessionId));
         vault.settleReservation(id);
@@ -569,13 +563,9 @@ contract UpgradesTest is Test {
     /// must fail closed, but the reservation remains releasable for refund.
     function testSettleReservationRechecksSessionExpiry() public {
         uint256 sessionId = _registerSession(10, 100_000, 60);
-        uint256 id = vault.reserveFundsWithSession(
-            agent, seller, 1000, 600, bytes32(0), false, sessionId, toolHash
-        );
+        uint256 id = vault.reserveFundsWithSession(agent, seller, 1000, 600, bytes32(0), false, sessionId, toolHash);
         vm.warp(block.timestamp + 61);
-        vm.expectRevert(abi.encodeWithSelector(
-            AllowanceVault.SessionExpiredError.selector, sessionId, 1_700_000_060
-        ));
+        vm.expectRevert(abi.encodeWithSelector(AllowanceVault.SessionExpiredError.selector, sessionId, 1_700_000_060));
         vault.settleReservation(id);
         vault.releaseReservation(id);
         assertEq(usdc.balanceOf(seller), 0);
@@ -587,9 +577,7 @@ contract UpgradesTest is Test {
     function testSettleReservationCallerRestriction() public {
         uint256 id = vault.reserveFunds(agent, seller, 2000, 600, bytes32(0), false);
         vm.prank(stranger);
-        vm.expectRevert(
-            abi.encodeWithSelector(AllowanceVault.NotAgentOwnerOrOperator.selector, stranger)
-        );
+        vm.expectRevert(abi.encodeWithSelector(AllowanceVault.NotAgentOwnerOrOperator.selector, stranger));
         vault.settleReservation(id);
         vm.prank(agent);
         vault.settleReservation(id);
@@ -610,17 +598,11 @@ contract UpgradesTest is Test {
         tools[0] = toolHash;
         address[3] memory collisions = [agent, address(this), operator];
         for (uint256 i = 0; i < collisions.length; i++) {
-            vm.expectRevert(
-                abi.encodeWithSelector(AllowanceVault.SessionKeyCollision.selector, collisions[i])
-            );
-            vault.registerSessionKey(
-                agent, collisions[i], sellers, tools, 5, 100_000, block.timestamp + 3600
-            );
+            vm.expectRevert(abi.encodeWithSelector(AllowanceVault.SessionKeyCollision.selector, collisions[i]));
+            vault.registerSessionKey(agent, collisions[i], sellers, tools, 5, 100_000, block.timestamp + 3600);
         }
         uint256 id = _registerSession(5, 100_000, 3600);
-        vm.expectRevert(
-            abi.encodeWithSelector(AllowanceVault.DuplicateActiveSessionKey.selector, sessionKey, id)
-        );
+        vm.expectRevert(abi.encodeWithSelector(AllowanceVault.DuplicateActiveSessionKey.selector, sessionKey, id));
         _registerSession(5, 100_000, 3600);
         vault.revokeSessionKey(id);
         uint256 id2 = _registerSession(5, 100_000, 60); // freed by revoke

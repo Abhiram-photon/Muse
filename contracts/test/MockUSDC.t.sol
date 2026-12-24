@@ -11,8 +11,7 @@ contract MockUSDCTest is Test {
     address internal bob = makeAddr("bob");
     address internal carol = makeAddr("carol");
 
-    uint256 internal constant SECP256K1N =
-        0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
+    uint256 internal constant SECP256K1N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
 
     function setUp() public {
         vm.warp(1_700_000_000);
@@ -50,9 +49,7 @@ contract MockUSDCTest is Test {
     }
 
     function _auth(address to, uint256 value, bytes32 nonce) internal view returns (bytes memory) {
-        return _signTransfer(
-            aliceKey, alice, to, value, 0, block.timestamp + 3600, nonce, usdc.DOMAIN_SEPARATOR()
-        );
+        return _signTransfer(aliceKey, alice, to, value, 0, block.timestamp + 3600, nonce, usdc.DOMAIN_SEPARATOR());
     }
 
     function testMetadataAndErc20() public {
@@ -86,17 +83,14 @@ contract MockUSDCTest is Test {
         bytes32 nonce = keccak256("n2");
         bytes memory sig = _auth(bob, 2000, nonce);
         usdc.transferWithAuthorization(alice, bob, 2000, 0, block.timestamp + 3600, nonce, sig);
-        vm.expectRevert(
-            abi.encodeWithSelector(MockUSDC.AuthorizationAlreadyUsed.selector, alice, nonce)
-        );
+        vm.expectRevert(abi.encodeWithSelector(MockUSDC.AuthorizationAlreadyUsed.selector, alice, nonce));
         usdc.transferWithAuthorization(alice, bob, 2000, 0, block.timestamp + 3600, nonce, sig);
     }
 
     function testExpiredAndNotYetValidRevert() public {
         bytes32 nonce = keccak256("n3");
-        bytes memory sigExpired = _signTransfer(
-            aliceKey, alice, bob, 1, 0, block.timestamp - 1, nonce, usdc.DOMAIN_SEPARATOR()
-        );
+        bytes memory sigExpired =
+            _signTransfer(aliceKey, alice, bob, 1, 0, block.timestamp - 1, nonce, usdc.DOMAIN_SEPARATOR());
         vm.expectRevert();
         usdc.transferWithAuthorization(alice, bob, 1, 0, block.timestamp - 1, nonce, sigExpired);
 
@@ -104,9 +98,7 @@ contract MockUSDCTest is Test {
             aliceKey, alice, bob, 1, block.timestamp + 100, block.timestamp + 3600, nonce, usdc.DOMAIN_SEPARATOR()
         );
         vm.expectRevert();
-        usdc.transferWithAuthorization(
-            alice, bob, 1, block.timestamp + 100, block.timestamp + 3600, nonce, sigEarly
-        );
+        usdc.transferWithAuthorization(alice, bob, 1, block.timestamp + 100, block.timestamp + 3600, nonce, sigEarly);
         assertFalse(usdc.authorizationState(alice, nonce));
     }
 
