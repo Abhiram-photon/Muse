@@ -1,0 +1,3257 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AegisGraph Graph Engine",
+    "description": "Trust graph, Sybil detection, contradiction scanning and guardrail checks for autonomous-agent payments (x402).",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Service health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Prometheus metrics",
+        "operationId": "prometheus_metrics_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stats": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Graph statistics",
+        "operationId": "stats_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ingest/policies": {
+      "post": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "Ingest policy markdown + agent cards from a directory (admin)",
+        "operationId": "ingest_policies_ingest_policies_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestPoliciesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestPoliciesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ingest/events": {
+      "post": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "Ingest payment/reputation/validation/agent-card events (admin)",
+        "operationId": "ingest_events_ingest_events_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestEventsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestEventsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ingest/chain": {
+      "post": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "Read vault/registry state via JSON-RPC (admin; 503 if unconfigured)",
+        "operationId": "ingest_chain_ingest_chain_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestChainRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestChainResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graph": {
+      "get": {
+        "tags": [
+          "graph"
+        ],
+        "summary": "Graph snapshot (nodes + edges)",
+        "operationId": "graph_graph_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "default": 1000,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated node types",
+              "title": "Types"
+            },
+            "description": "Comma-separated node types"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graph/search": {
+      "get": {
+        "tags": [
+          "graph"
+        ],
+        "summary": "FTS5 full-text node search",
+        "operationId": "graph_search_graph_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Search text (sanitized)",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Search text (sanitized)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graph/node/{node_id}": {
+      "get": {
+        "tags": [
+          "graph"
+        ],
+        "summary": "Node detail with inbound/outbound edges, trust, cluster",
+        "operationId": "graph_node_graph_node__node_id__get",
+        "parameters": [
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NodeDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/graph/path": {
+      "get": {
+        "tags": [
+          "graph"
+        ],
+        "summary": "Shortest weighted path",
+        "operationId": "graph_path_graph_path_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphPathResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analytics/recompute": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "PageRank + Louvain + Sybil + contradiction scan (admin)",
+        "operationId": "analytics_recompute_analytics_recompute_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecomputeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trust/{address}": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Trust for an address",
+        "operationId": "trust_trust__address__get",
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Address"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/guardrail/check": {
+      "post": {
+        "tags": [
+          "guardrail"
+        ],
+        "summary": "Pre-flight payment guardrail check (admin/service auth)",
+        "operationId": "guardrail_check_guardrail_check_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardrailCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardrailCheckResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contradictions": {
+      "get": {
+        "tags": [
+          "contradictions"
+        ],
+        "summary": "List contradictions (default: open)",
+        "operationId": "list_contradictions_contradictions_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "open",
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContradictionsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/remediation/plan": {
+      "post": {
+        "tags": [
+          "remediation"
+        ],
+        "summary": "Generate a remediation plan for a contradiction (admin)",
+        "operationId": "remediation_plan_remediation_plan_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemediationPlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationPlanResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/remediation/apply": {
+      "post": {
+        "tags": [
+          "remediation"
+        ],
+        "summary": "Apply remediation (admin token; on-chain when configured)",
+        "operationId": "remediation_apply_remediation_apply_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemediationApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationApplyResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/quarantine": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Quarantine a seller",
+        "operationId": "admin_quarantine_admin_quarantine_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuarantineRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuarantineResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/freeze": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Freeze an agent",
+        "operationId": "admin_freeze_admin_freeze_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreezeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreezeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/unfreeze": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Unfreeze an agent",
+        "operationId": "admin_unfreeze_admin_unfreeze_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreezeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreezeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/timeline/range": {
+      "get": {
+        "tags": [
+          "timeline"
+        ],
+        "summary": "Recorded history bounds for replay scrubbing",
+        "operationId": "timeline_range_timeline_range_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineRangeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/timeline/snapshot": {
+      "get": {
+        "tags": [
+          "timeline"
+        ],
+        "summary": "Graph/trust/Sybil/contradiction state as of a timestamp",
+        "operationId": "timeline_snapshot_timeline_snapshot_get",
+        "parameters": [
+          {
+            "name": "at",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO-8601 timestamp or epoch milliseconds",
+              "title": "At"
+            },
+            "description": "ISO-8601 timestamp or epoch milliseconds"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineSnapshotResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/timeline/diff": {
+      "get": {
+        "tags": [
+          "timeline"
+        ],
+        "summary": "What changed between two instants (nodes/edges/trust/contradictions/Sybil clusters)",
+        "operationId": "timeline_diff_timeline_diff_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO-8601 or epoch ms",
+              "title": "From"
+            },
+            "description": "ISO-8601 or epoch ms"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "ISO-8601 or epoch ms",
+              "title": "To"
+            },
+            "description": "ISO-8601 or epoch ms"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineDiffResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/timeline/events": {
+      "get": {
+        "tags": [
+          "timeline"
+        ],
+        "summary": "Chronological replay markers (events + graph mutations)",
+        "operationId": "timeline_events_timeline_events_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO-8601 or epoch ms; default: earliest",
+              "title": "From"
+            },
+            "description": "ISO-8601 or epoch ms; default: earliest"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO-8601 or epoch ms; default: latest",
+              "title": "To"
+            },
+            "description": "ISO-8601 or epoch ms; default: latest"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000,
+              "minimum": 1,
+              "default": 1000,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineEventsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stress/seed": {
+      "post": {
+        "tags": [
+          "stress"
+        ],
+        "summary": "Seed deterministic synthetic graph (admin token)",
+        "operationId": "stress_seed_stress_seed_post",
+        "parameters": [
+          {
+            "name": "x-admin-token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StressSeedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StressSeedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AppliedActionOut": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff"
+          },
+          "appliedLocally": {
+            "type": "boolean",
+            "title": "Appliedlocally"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "target",
+          "diff",
+          "appliedLocally"
+        ],
+        "title": "AppliedActionOut"
+      },
+      "ContradictionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "expected": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Expected"
+          },
+          "actual": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Actual"
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff"
+          },
+          "nodeIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nodeids"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "number",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "severity",
+          "title",
+          "expected",
+          "actual",
+          "diff",
+          "nodeIds",
+          "status",
+          "createdAt"
+        ],
+        "title": "ContradictionOut"
+      },
+      "ContradictionsResponse": {
+        "properties": {
+          "contradictions": {
+            "items": {
+              "$ref": "#/components/schemas/ContradictionOut"
+            },
+            "type": "array",
+            "title": "Contradictions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contradictions"
+        ],
+        "title": "ContradictionsResponse"
+      },
+      "EdgeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "props": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Props"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "target",
+          "type",
+          "weight"
+        ],
+        "title": "EdgeOut"
+      },
+      "FreezeRequest": {
+        "properties": {
+          "agent": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "title": "Agent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent"
+        ],
+        "title": "FreezeRequest"
+      },
+      "FreezeResponse": {
+        "properties": {
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "frozen": {
+            "type": "boolean",
+            "title": "Frozen"
+          },
+          "nodeId": {
+            "type": "string",
+            "title": "Nodeid"
+          },
+          "onChain": {
+            "type": "boolean",
+            "title": "Onchain"
+          },
+          "txHashes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Txhashes"
+          },
+          "onChainErrors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onchainerrors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent",
+          "frozen",
+          "nodeId",
+          "onChain",
+          "txHashes"
+        ],
+        "title": "FreezeResponse"
+      },
+      "GraphPathResponse": {
+        "properties": {
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "GraphPathResponse"
+      },
+      "GraphResponse": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeOut"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeOut"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "GraphResponse"
+      },
+      "GraphSearchResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchNodeOut"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "title": "GraphSearchResponse"
+      },
+      "GuardrailCheckRequest": {
+        "properties": {
+          "agent": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "title": "Agent"
+          },
+          "seller": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "title": "Seller"
+          },
+          "amountAtomic": {
+            "type": "string",
+            "pattern": "^\\d{1,30}$",
+            "title": "Amountatomic",
+            "default": "0"
+          },
+          "resourceUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourceurl"
+          },
+          "correlationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlationid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent",
+          "seller"
+        ],
+        "title": "GuardrailCheckRequest"
+      },
+      "GuardrailCheckResponse": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "agentTrust": {
+            "type": "number",
+            "title": "Agenttrust"
+          },
+          "sellerTrust": {
+            "type": "number",
+            "title": "Sellertrust"
+          },
+          "sybilFlag": {
+            "type": "boolean",
+            "title": "Sybilflag"
+          },
+          "velocityAnomaly": {
+            "type": "boolean",
+            "title": "Velocityanomaly"
+          },
+          "contradictions": {
+            "type": "integer",
+            "title": "Contradictions"
+          },
+          "riskDistance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Riskdistance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed",
+          "reasons",
+          "agentTrust",
+          "sellerTrust",
+          "sybilFlag",
+          "velocityAnomaly",
+          "contradictions"
+        ],
+        "title": "GuardrailCheckResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "nodes": {
+            "type": "integer",
+            "title": "Nodes"
+          },
+          "edges": {
+            "type": "integer",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "nodes",
+          "edges"
+        ],
+        "title": "HealthResponse"
+      },
+      "IngestChainRequest": {
+        "properties": {
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Agents",
+            "description": "Agent addresses to read agentState for"
+          },
+          "escrowIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Escrowids"
+          },
+          "agentIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Agentids",
+            "description": "ERC-8004 agent ids for registry reads"
+          },
+          "validationRequestIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Validationrequestids",
+            "description": "Known ValidationRegistry requestIds (bytes32 hex); the registry has no enumeration API"
+          }
+        },
+        "type": "object",
+        "title": "IngestChainRequest"
+      },
+      "IngestChainResponse": {
+        "properties": {
+          "agents": {
+            "type": "integer",
+            "title": "Agents"
+          },
+          "escrows": {
+            "type": "integer",
+            "title": "Escrows"
+          },
+          "registryAgents": {
+            "type": "integer",
+            "title": "Registryagents"
+          },
+          "reputation": {
+            "type": "integer",
+            "title": "Reputation",
+            "description": "Reputation summaries read via getSummary"
+          },
+          "reputationFeedback": {
+            "type": "integer",
+            "title": "Reputationfeedback",
+            "description": "Total non-revoked feedback entries across those summaries"
+          },
+          "validation": {
+            "type": "integer",
+            "title": "Validation",
+            "description": "Validation records read via getValidation"
+          },
+          "skippedRegistries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skippedregistries",
+            "description": "Registries/records not read, with the reason (never silent)"
+          },
+          "validationIdentityRegistry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validationidentityregistry",
+            "description": "Identity registry the validation registry is wired to, when checked without request ids"
+          },
+          "nodes": {
+            "type": "integer",
+            "title": "Nodes"
+          },
+          "edges": {
+            "type": "integer",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agents",
+          "escrows",
+          "registryAgents",
+          "reputation",
+          "reputationFeedback",
+          "validation",
+          "nodes",
+          "edges"
+        ],
+        "title": "IngestChainResponse"
+      },
+      "IngestEventsRequest": {
+        "properties": {
+          "events": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "title": "IngestEventsRequest"
+      },
+      "IngestEventsResponse": {
+        "properties": {
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "payments": {
+            "type": "integer",
+            "title": "Payments"
+          },
+          "reputation": {
+            "type": "integer",
+            "title": "Reputation"
+          },
+          "validation": {
+            "type": "integer",
+            "title": "Validation"
+          },
+          "agentCards": {
+            "type": "integer",
+            "title": "Agentcards"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "events",
+          "payments",
+          "reputation",
+          "validation",
+          "agentCards",
+          "skipped"
+        ],
+        "title": "IngestEventsResponse"
+      },
+      "IngestPoliciesRequest": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path",
+            "description": "Policies directory; defaults to POLICIES_DIR"
+          }
+        },
+        "type": "object",
+        "title": "IngestPoliciesRequest"
+      },
+      "IngestPoliciesResponse": {
+        "properties": {
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "policies": {
+            "type": "integer",
+            "title": "Policies"
+          },
+          "agents": {
+            "type": "integer",
+            "title": "Agents"
+          },
+          "sellers": {
+            "type": "integer",
+            "title": "Sellers"
+          },
+          "endpoints": {
+            "type": "integer",
+            "title": "Endpoints"
+          },
+          "rules": {
+            "type": "integer",
+            "title": "Rules"
+          },
+          "agentCards": {
+            "type": "integer",
+            "title": "Agentcards"
+          },
+          "nodes": {
+            "type": "integer",
+            "title": "Nodes"
+          },
+          "edges": {
+            "type": "integer",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files",
+          "policies",
+          "agents",
+          "sellers",
+          "endpoints",
+          "rules",
+          "agentCards",
+          "nodes",
+          "edges"
+        ],
+        "title": "IngestPoliciesResponse"
+      },
+      "NodeDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "props": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Props"
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trust"
+          },
+          "sybil": {
+            "type": "boolean",
+            "title": "Sybil",
+            "default": false
+          },
+          "cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster"
+          },
+          "riskDistance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Riskdistance"
+          },
+          "inbound": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeOut"
+            },
+            "type": "array",
+            "title": "Inbound"
+          },
+          "outbound": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeOut"
+            },
+            "type": "array",
+            "title": "Outbound"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "label",
+          "inbound",
+          "outbound"
+        ],
+        "title": "NodeDetailResponse"
+      },
+      "NodeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "props": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Props"
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trust"
+          },
+          "sybil": {
+            "type": "boolean",
+            "title": "Sybil",
+            "default": false
+          },
+          "cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "label"
+        ],
+        "title": "NodeOut"
+      },
+      "QuarantineRequest": {
+        "properties": {
+          "seller": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$",
+            "title": "Seller"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seller"
+        ],
+        "title": "QuarantineRequest"
+      },
+      "QuarantineResponse": {
+        "properties": {
+          "seller": {
+            "type": "string",
+            "title": "Seller"
+          },
+          "quarantined": {
+            "type": "boolean",
+            "title": "Quarantined"
+          },
+          "nodeId": {
+            "type": "string",
+            "title": "Nodeid"
+          },
+          "onChain": {
+            "type": "boolean",
+            "title": "Onchain"
+          },
+          "txHashes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Txhashes",
+            "description": "Every setSellerDenied tx (one per paying agent)"
+          },
+          "onChainErrors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onchainerrors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seller",
+          "quarantined",
+          "nodeId",
+          "onChain",
+          "txHashes"
+        ],
+        "title": "QuarantineResponse"
+      },
+      "RecomputeClusterOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "conductance": {
+            "type": "number",
+            "title": "Conductance"
+          },
+          "avgTrust": {
+            "type": "number",
+            "title": "Avgtrust"
+          },
+          "density": {
+            "type": "number",
+            "title": "Density"
+          },
+          "members": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "size",
+          "conductance",
+          "avgTrust",
+          "density",
+          "members"
+        ],
+        "title": "RecomputeClusterOut"
+      },
+      "RecomputeResponse": {
+        "properties": {
+          "nodes": {
+            "type": "integer",
+            "title": "Nodes"
+          },
+          "edges": {
+            "type": "integer",
+            "title": "Edges"
+          },
+          "sybilClusters": {
+            "items": {
+              "$ref": "#/components/schemas/RecomputeClusterOut"
+            },
+            "type": "array",
+            "title": "Sybilclusters"
+          },
+          "contradictions": {
+            "type": "integer",
+            "title": "Contradictions"
+          },
+          "durationMs": {
+            "type": "number",
+            "title": "Durationms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges",
+          "sybilClusters",
+          "contradictions",
+          "durationMs"
+        ],
+        "title": "RecomputeResponse"
+      },
+      "RemediationActionOut": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params"
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "target",
+          "diff"
+        ],
+        "title": "RemediationActionOut"
+      },
+      "RemediationApplyRequest": {
+        "properties": {
+          "contradictionId": {
+            "type": "integer",
+            "title": "Contradictionid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contradictionId"
+        ],
+        "title": "RemediationApplyRequest"
+      },
+      "RemediationApplyResponse": {
+        "properties": {
+          "applied": {
+            "items": {
+              "$ref": "#/components/schemas/AppliedActionOut"
+            },
+            "type": "array",
+            "title": "Applied"
+          },
+          "onChain": {
+            "type": "boolean",
+            "title": "Onchain"
+          },
+          "txHashes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Txhashes"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "'resolved', or 'partial'/'failed' when applicable on-chain actions errored and the contradiction was left open"
+          },
+          "onChainErrors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onchainerrors"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "description": "True when status is partial/failed: re-apply is allowed and expected",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "applied",
+          "onChain",
+          "txHashes",
+          "status"
+        ],
+        "title": "RemediationApplyResponse"
+      },
+      "RemediationPlanRequest": {
+        "properties": {
+          "contradictionId": {
+            "type": "integer",
+            "title": "Contradictionid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contradictionId"
+        ],
+        "title": "RemediationPlanRequest"
+      },
+      "RemediationPlanResponse": {
+        "properties": {
+          "contradictionId": {
+            "type": "integer",
+            "title": "Contradictionid"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/RemediationActionOut"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contradictionId",
+          "actions",
+          "diff"
+        ],
+        "title": "RemediationPlanResponse"
+      },
+      "SearchNodeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "props": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Props"
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trust"
+          },
+          "sybil": {
+            "type": "boolean",
+            "title": "Sybil",
+            "default": false
+          },
+          "cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster"
+          },
+          "rank": {
+            "type": "number",
+            "title": "Rank"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "label",
+          "rank"
+        ],
+        "title": "SearchNodeOut"
+      },
+      "StatsResponse": {
+        "properties": {
+          "nodes": {
+            "type": "integer",
+            "title": "Nodes"
+          },
+          "edges": {
+            "type": "integer",
+            "title": "Edges"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "nodesByType": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Nodesbytype"
+          },
+          "edgesByType": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Edgesbytype"
+          },
+          "openContradictions": {
+            "type": "integer",
+            "title": "Opencontradictions"
+          },
+          "sybilClusters": {
+            "type": "integer",
+            "title": "Sybilclusters"
+          },
+          "sybilNodes": {
+            "type": "integer",
+            "title": "Sybilnodes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges",
+          "events",
+          "nodesByType",
+          "edgesByType",
+          "openContradictions",
+          "sybilClusters",
+          "sybilNodes"
+        ],
+        "title": "StatsResponse"
+      },
+      "StressSeedRequest": {
+        "properties": {
+          "nodes": {
+            "type": "integer",
+            "maximum": 20000.0,
+            "minimum": 1.0,
+            "title": "Nodes",
+            "default": 1000
+          },
+          "events": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Events",
+            "default": 5000
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed",
+            "default": 42
+          }
+        },
+        "type": "object",
+        "title": "StressSeedRequest"
+      },
+      "StressSeedResponse": {
+        "properties": {
+          "nodes": {
+            "type": "integer",
+            "title": "Nodes"
+          },
+          "edges": {
+            "type": "integer",
+            "title": "Edges"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "anchors": {
+            "type": "integer",
+            "title": "Anchors"
+          },
+          "agents": {
+            "type": "integer",
+            "title": "Agents"
+          },
+          "sybilAgents": {
+            "type": "integer",
+            "title": "Sybilagents"
+          },
+          "sybilRings": {
+            "type": "integer",
+            "title": "Sybilrings"
+          },
+          "sellers": {
+            "type": "integer",
+            "title": "Sellers"
+          },
+          "sampleAgent": {
+            "type": "string",
+            "title": "Sampleagent"
+          },
+          "sampleSeller": {
+            "type": "string",
+            "title": "Sampleseller"
+          },
+          "sampleSybilAgent": {
+            "type": "string",
+            "title": "Samplesybilagent"
+          },
+          "sampleSybilSeller": {
+            "type": "string",
+            "title": "Samplesybilseller"
+          },
+          "rogueAgent": {
+            "type": "string",
+            "title": "Rogueagent"
+          },
+          "attackerSeller": {
+            "type": "string",
+            "title": "Attackerseller"
+          },
+          "timelineStart": {
+            "type": "number",
+            "title": "Timelinestart"
+          },
+          "timelineEnd": {
+            "type": "number",
+            "title": "Timelineend"
+          },
+          "ringFormationStart": {
+            "type": "number",
+            "title": "Ringformationstart"
+          },
+          "rogueAttackStart": {
+            "type": "number",
+            "title": "Rogueattackstart"
+          },
+          "sybilClusters": {
+            "items": {
+              "$ref": "#/components/schemas/RecomputeClusterOut"
+            },
+            "type": "array",
+            "title": "Sybilclusters"
+          },
+          "openContradictions": {
+            "type": "integer",
+            "title": "Opencontradictions"
+          },
+          "recomputeMs": {
+            "type": "number",
+            "title": "Recomputems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges",
+          "events",
+          "seed",
+          "anchors",
+          "agents",
+          "sybilAgents",
+          "sybilRings",
+          "sellers",
+          "sampleAgent",
+          "sampleSeller",
+          "sampleSybilAgent",
+          "sampleSybilSeller",
+          "rogueAgent",
+          "attackerSeller",
+          "timelineStart",
+          "timelineEnd",
+          "ringFormationStart",
+          "rogueAttackStart",
+          "sybilClusters",
+          "openContradictions",
+          "recomputeMs"
+        ],
+        "title": "StressSeedResponse"
+      },
+      "SybilClusterOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "sybil": {
+            "type": "boolean",
+            "title": "Sybil",
+            "default": true
+          },
+          "conductance": {
+            "type": "number",
+            "title": "Conductance"
+          },
+          "avgTrust": {
+            "type": "number",
+            "title": "Avgtrust"
+          },
+          "density": {
+            "type": "number",
+            "title": "Density"
+          },
+          "members": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "size",
+          "conductance",
+          "avgTrust",
+          "density",
+          "members"
+        ],
+        "title": "SybilClusterOut"
+      },
+      "TimelineContradictionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "expected": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Expected"
+          },
+          "actual": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Actual"
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff"
+          },
+          "nodeIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nodeids"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "number",
+            "title": "Createdat"
+          },
+          "createdAtMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdatms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "severity",
+          "title",
+          "expected",
+          "actual",
+          "diff",
+          "nodeIds",
+          "status",
+          "createdAt"
+        ],
+        "title": "TimelineContradictionOut"
+      },
+      "TimelineCounts": {
+        "properties": {
+          "nodes": {
+            "type": "integer",
+            "title": "Nodes"
+          },
+          "edges": {
+            "type": "integer",
+            "title": "Edges"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "sybilClusters": {
+            "type": "integer",
+            "title": "Sybilclusters"
+          },
+          "contradictions": {
+            "type": "integer",
+            "title": "Contradictions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges",
+          "events",
+          "sybilClusters",
+          "contradictions"
+        ],
+        "title": "TimelineCounts"
+      },
+      "TimelineDiffResponse": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "title": "To"
+          },
+          "fromMs": {
+            "type": "integer",
+            "title": "Fromms"
+          },
+          "toMs": {
+            "type": "integer",
+            "title": "Toms"
+          },
+          "addedNodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeOut"
+            },
+            "type": "array",
+            "title": "Addednodes"
+          },
+          "removedNodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeOut"
+            },
+            "type": "array",
+            "title": "Removednodes"
+          },
+          "addedEdges": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeOut"
+            },
+            "type": "array",
+            "title": "Addededges"
+          },
+          "removedEdges": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeOut"
+            },
+            "type": "array",
+            "title": "Removededges"
+          },
+          "trustDeltas": {
+            "items": {
+              "$ref": "#/components/schemas/TrustDeltaOut"
+            },
+            "type": "array",
+            "title": "Trustdeltas"
+          },
+          "newContradictions": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineContradictionOut"
+            },
+            "type": "array",
+            "title": "Newcontradictions"
+          },
+          "resolvedContradictions": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineContradictionOut"
+            },
+            "type": "array",
+            "title": "Resolvedcontradictions"
+          },
+          "newSybilClusters": {
+            "items": {
+              "$ref": "#/components/schemas/SybilClusterOut"
+            },
+            "type": "array",
+            "title": "Newsybilclusters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "fromMs",
+          "toMs",
+          "addedNodes",
+          "removedNodes",
+          "addedEdges",
+          "removedEdges",
+          "trustDeltas",
+          "newContradictions",
+          "resolvedContradictions",
+          "newSybilClusters"
+        ],
+        "title": "TimelineDiffResponse"
+      },
+      "TimelineEventOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "'event:<id>' for payment/reputation events, 'log:<id>' for graph mutations"
+          },
+          "ts": {
+            "type": "string",
+            "title": "Ts"
+          },
+          "tsMs": {
+            "type": "integer",
+            "title": "Tsms"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "Alias of kind"
+          },
+          "entityId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entityid"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "nodeIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Nodeids"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "seller": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seller"
+          },
+          "amountAtomic": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amountatomic"
+          },
+          "resourceUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourceurl"
+          },
+          "correlationId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlationid"
+          },
+          "props": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Props"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ts",
+          "tsMs",
+          "kind",
+          "type",
+          "summary"
+        ],
+        "title": "TimelineEventOut"
+      },
+      "TimelineEventsResponse": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEventOut"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          },
+          "fromMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fromms"
+          },
+          "toMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Toms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "events",
+          "count",
+          "total",
+          "truncated"
+        ],
+        "title": "TimelineEventsResponse"
+      },
+      "TimelineRangeResponse": {
+        "properties": {
+          "minTs": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mints",
+            "description": "Earliest recorded timestamp (ISO-8601 UTC), null when empty"
+          },
+          "maxTs": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxts",
+            "description": "Latest recorded timestamp (ISO-8601 UTC), null when empty"
+          },
+          "minTsMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mintsms",
+            "description": "minTs as epoch milliseconds"
+          },
+          "maxTsMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxtsms",
+            "description": "maxTs as epoch milliseconds"
+          },
+          "eventCount": {
+            "type": "integer",
+            "title": "Eventcount",
+            "description": "Payment/reputation/etc. events recorded"
+          },
+          "timelineEntries": {
+            "type": "integer",
+            "title": "Timelineentries",
+            "description": "eventCount + graph-mutation log entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "eventCount",
+          "timelineEntries"
+        ],
+        "title": "TimelineRangeResponse"
+      },
+      "TimelineSnapshotResponse": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "title": "At",
+            "description": "Snapshot instant (ISO-8601 UTC)"
+          },
+          "atMs": {
+            "type": "integer",
+            "title": "Atms",
+            "description": "Snapshot instant as epoch milliseconds"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeOut"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeOut"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "trust": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Trust",
+            "description": "Trust score by node id, as of `at`"
+          },
+          "sybilClusters": {
+            "items": {
+              "$ref": "#/components/schemas/SybilClusterOut"
+            },
+            "type": "array",
+            "title": "Sybilclusters"
+          },
+          "contradictions": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineContradictionOut"
+            },
+            "type": "array",
+            "title": "Contradictions"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/TimelineCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "atMs",
+          "nodes",
+          "edges",
+          "trust",
+          "sybilClusters",
+          "contradictions",
+          "counts"
+        ],
+        "title": "TimelineSnapshotResponse"
+      },
+      "TrustDeltaOut": {
+        "properties": {
+          "nodeId": {
+            "type": "string",
+            "title": "Nodeid"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "before": {
+            "type": "number",
+            "title": "Before"
+          },
+          "after": {
+            "type": "number",
+            "title": "After"
+          },
+          "delta": {
+            "type": "number",
+            "title": "Delta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodeId",
+          "label",
+          "before",
+          "after",
+          "delta"
+        ],
+        "title": "TrustDeltaOut"
+      },
+      "TrustResponse": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "nodeId": {
+            "type": "string",
+            "title": "Nodeid"
+          },
+          "trust": {
+            "type": "number",
+            "title": "Trust"
+          },
+          "sybil": {
+            "type": "boolean",
+            "title": "Sybil"
+          },
+          "cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster"
+          },
+          "riskDistance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Riskdistance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address",
+          "nodeId",
+          "trust",
+          "sybil"
+        ],
+        "title": "TrustResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{"detectors_to_exclude":"naming-convention,solc-version","exclude_high":false,"exclude_informational":false,"exclude_low":false,"exclude_medium":false,"filter_paths":"lib|test|script","solc_remaps":["forge-std/=lib/forge-std/src/"]}

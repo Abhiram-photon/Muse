@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { min-height: 100%; }
+body { background: #070b14; color: #e2e8f0; }
+
+kbd {
+  font-family: ui-monospace, monospace;
+  border: 1px solid #1e2c47;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 4px;
+  background: #0d1526;
+}
+
+* { scrollbar-width: thin; scrollbar-color: #1e2c47 transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: #1e2c47; border-radius: 4px; }
+
+:focus-visible { outline: 2px solid #22d3ee; outline-offset: 1px; }

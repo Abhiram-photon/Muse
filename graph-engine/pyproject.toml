@@ -1,0 +1,9 @@
+[project]
+name = "aegisgraph-graph-engine"
+version = "1.0.0"
+description = "AegisGraph trust graph engine (FastAPI + SQLite). numpy is used when available; algorithms have a pure-Python fallback, so numpy is preferred but not strictly required."
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

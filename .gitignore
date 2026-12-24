@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Build output
+dist/
+build/
+coverage/
+htmlcov/
+.coverage
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Foundry / contracts
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+contracts/deployments/local.json
+deployments/local.json
+lib/
+
+# Environment & secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Databases & runtime state
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Logs & OS/editor noise
+*.log
+.DS_Store
+.idea/
+.vscode/

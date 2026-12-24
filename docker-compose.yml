@@ -1,0 +1,219 @@
+# AegisGraph full stack: anvil (chain + deploy/seed) -> graph-engine ->
+# gateway -> dashboard. Ports/env per docs/INTERFACES.md.
+#
+# SECURITY: this is a local demo stack. Anvil dev accounts are unlocked and
+# ADMIN_TOKEN/TELEMETRY_TOKEN default to well-known dev values, so every
+# published port binds 127.0.0.1 only. Do not widen the bindings or deploy
+# this compose file to a shared host without real tokens/keys + TLS
+# (see docs/SECURITY_AUDIT.md production checklist).
+#
+# Contract addresses: the anvil container deploys and seeds on start and
+# writes deployments/local.json to the shared `deployments` volume, mounted
+# read-only into graph-engine and gateway (DEPLOYMENTS_PATH). The *_ADDRESS
+# variables below pass through EMPTY when unset in .env (copy .env.example
+# to .env): empty/zero means "fall back to deployments/local.json" (the
+# gateway then falls back to its deterministic first-deployment defaults).
+# They must not default to the zero address, which would shadow the
+# deployments file. Set a real address in .env only to pin a deployment;
+# an explicit non-zero address takes precedence. After the first
+# `docker compose up`, the deployed addresses are at:
+#   docker compose exec anvil cat /deployments/local.json
+#
+# Secrets scoping: graph-engine and gateway get explicit `environment:`
+# lists, NOT `env_file: .env`, so OPERATOR_PRIVATE_KEY from .env is never
+# injected into them. Neither needs it: in chain mode both submit via
+# eth_sendTransaction from the operator's unlocked Anvil account
+# (OPERATOR_ADDRESS). Only the anvil service receives the (public dev)
+# operator key, for its deploy/seed step.
+name: aegisgraph
+
+services:
+  anvil:
+    build:
+      context: ./contracts
+    image: aegisgraph/contracts:latest
+    restart: unless-stopped
+    environment:
+      CHAIN_ID: "${CHAIN_ID:-31337}"
+      RPC_URL: "http://127.0.0.1:8545"
+      DEPLOYMENTS_DIR: "/deployments"
+      # Anvil account 0 public dev key only. Never a real key.
+      OPERATOR_PRIVATE_KEY: "${OPERATOR_PRIVATE_KEY:-0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80}"
+    ports:
+      - "127.0.0.1:8545:8545"
+    volumes:
+      - deployments:/deployments
+    healthcheck:
+      test: ["CMD", "cast", "block-number", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
+      retries: 12
+    networks:
+      - aegis
+
+  graph-engine:
+    build:
+      context: ./graph-engine
+    image: aegisgraph/graph-engine:latest
+    restart: unless-stopped
+    # Explicit environment only (no env_file): OPERATOR_PRIVATE_KEY and
+    # other .env values not listed here never reach this container.
+    environment:
+      CHAIN_ID: "${CHAIN_ID:-31337}"
+      RPC_URL: "http://anvil:8545"
+      POLICIES_DIR: "/policies"
+      GRAPH_DB_PATH: "/data/aegisgraph.db"
+      AEGIS_DB_PATH: "/data/aegisgraph.db"
+      DATABASE_PATH: "/data/aegisgraph.db"
+      DB_PATH: "/data/aegisgraph.db"
+      DEPLOYMENTS_PATH: "/deployments/local.json"
+      # Empty = fall back to deployments/local.json (see header).
+      MOCK_USDC_ADDRESS: "${MOCK_USDC_ADDRESS:-}"
+      IDENTITY_REGISTRY_ADDRESS: "${IDENTITY_REGISTRY_ADDRESS:-}"
+      REPUTATION_REGISTRY_ADDRESS: "${REPUTATION_REGISTRY_ADDRESS:-}"
+      VALIDATION_REGISTRY_ADDRESS: "${VALIDATION_REGISTRY_ADDRESS:-}"
+      ALLOWANCE_VAULT_ADDRESS: "${ALLOWANCE_VAULT_ADDRESS:-}"
+      # No OPERATOR_PRIVATE_KEY here: graph-engine sends on-chain actions
+      # via the operator's unlocked Anvil account (eth_sendTransaction
+      # from OPERATOR_ADDRESS), so the key is not needed in this process.
+      OPERATOR_ADDRESS: "${OPERATOR_ADDRESS:-0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      MAX_BODY_BYTES: "${MAX_BODY_BYTES:-2097152}"
+      AEGIS_ENV: production
+      ALLOW_DEV_TOKENS: "${ALLOW_DEV_TOKENS:-true}"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-aegis-dev-admin-token}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./policies:/policies:ro
+      - graph-data:/data
+      - deployments:/deployments:ro
+    depends_on:
+      anvil:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      start_period: 15s
+      retries: 6
+    networks:
+      - aegis
+
+  gateway:
+    build:
+      context: ./gateway
+    image: aegisgraph/gateway:latest
+    restart: unless-stopped
+    # Explicit environment only (no env_file): OPERATOR_PRIVATE_KEY and
+    # other .env values not listed here never reach this container.
+    environment:
+      NODE_ENV: production
+      CHAIN_ID: "${CHAIN_ID:-31337}"
+      RPC_URL: "http://anvil:8545"
+      GRAPH_ENGINE_URL: "http://graph-engine:8000"
+      GATEWAY_URL: "http://127.0.0.1:4021"
+      # Bind all interfaces inside the container; the published port
+      # below still binds 127.0.0.1 on the host.
+      GATEWAY_PORT: "4021"
+      HOST: "0.0.0.0"
+      OPERATOR_ADDRESS: "${OPERATOR_ADDRESS:-0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266}"
+      SELLER_ADDRESS: "${SELLER_ADDRESS:-0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC}"
+      PER_TX_CAP_USD: "${PER_TX_CAP_USD:-1.0}"
+      HOURLY_CAP_USD: "${HOURLY_CAP_USD:-5.0}"
+      DAILY_CAP_USD: "${DAILY_CAP_USD:-20.0}"
+      VELOCITY_LIMIT_PER_MIN: "${VELOCITY_LIMIT_PER_MIN:-20}"
+      VELOCITY_COOLDOWN_MS: "${VELOCITY_COOLDOWN_MS:-60000}"
+      MAX_PRICE_USD: "${MAX_PRICE_USD:-1.0}"
+      RATE_LIMIT_PER_MIN: "${RATE_LIMIT_PER_MIN:-1200}"
+      SENSITIVE_RATE_LIMIT_PER_MIN: "${SENSITIVE_RATE_LIMIT_PER_MIN:-300}"
+      GRAPH_TIMEOUT_MS: "${GRAPH_TIMEOUT_MS:-2000}"
+      # Compose runs the real chain settlement path against Anvil. For a
+      # zero-wiring local demo outside Docker, SETTLEMENT_MODE=local-ledger.
+      SETTLEMENT_MODE: "${SETTLEMENT_MODE:-chain}"
+      GUARDRAIL_FAIL_OPEN: "${GUARDRAIL_FAIL_OPEN:-false}"
+      # Stage 2: fund-locking, idempotency, session keys, HITL approvals.
+      PAYMENT_LOCK_TTL_MS: "${PAYMENT_LOCK_TTL_MS:-120000}"
+      IDEMPOTENCY_TTL_MS: "${IDEMPOTENCY_TTL_MS:-3600000}"
+      SESSION_KEY_REQUIRED: "${SESSION_KEY_REQUIRED:-false}"
+      HITL_AMOUNT_THRESHOLD_USD: "${HITL_AMOUNT_THRESHOLD_USD:-0.50}"
+      HITL_AMOUNT_THRESHOLD_ATOMIC: "${HITL_AMOUNT_THRESHOLD_ATOMIC:-}"
+      HITL_MIN_AGENT_TRUST: "${HITL_MIN_AGENT_TRUST:-0}"
+      HITL_TTL_MS: "${HITL_TTL_MS:-900000}"
+      HITL_SWEEP_MS: "${HITL_SWEEP_MS:-1000}"
+      HITL_APPROVER_TOKEN: "${HITL_APPROVER_TOKEN:-}"
+      DEPLOYMENTS_PATH: "/deployments/local.json"
+      # Empty = fall back to deployments/local.json, then to the
+      # gateway's deterministic first-deployment defaults (see header).
+      MOCK_USDC_ADDRESS: "${MOCK_USDC_ADDRESS:-}"
+      IDENTITY_REGISTRY_ADDRESS: "${IDENTITY_REGISTRY_ADDRESS:-}"
+      REPUTATION_REGISTRY_ADDRESS: "${REPUTATION_REGISTRY_ADDRESS:-}"
+      VALIDATION_REGISTRY_ADDRESS: "${VALIDATION_REGISTRY_ADDRESS:-}"
+      ALLOWANCE_VAULT_ADDRESS: "${ALLOWANCE_VAULT_ADDRESS:-}"
+      # No OPERATOR_PRIVATE_KEY here, and chain mode does not need one:
+      # settlement submits eth_sendTransaction from the operator's
+      # unlocked Anvil account (OPERATOR_ADDRESS above). ALLOW_DEV_TOKENS
+      # explicitly opts this loopback-only demo into well-known dev
+      # tokens (see header).
+      ALLOW_DEV_TOKENS: "${ALLOW_DEV_TOKENS:-true}"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-aegis-dev-admin-token}"
+      TELEMETRY_TOKEN: "${TELEMETRY_TOKEN:-aegis-dev-telemetry-token}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}"
+    ports:
+      - "127.0.0.1:4021:4021"
+    volumes:
+      - deployments:/deployments:ro
+    depends_on:
+      anvil:
+        condition: service_healthy
+      graph-engine:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4021/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 15s
+      retries: 6
+    networks:
+      - aegis
+
+  dashboard:
+    build:
+      context: ./dashboard
+      args:
+        # Browser-side URLs (baked into the bundle): host-published ports,
+        # NOT compose service names.
+        VITE_GATEWAY_URL: "${VITE_GATEWAY_URL:-http://localhost:4021}"
+        VITE_GRAPH_URL: "${VITE_GRAPH_URL:-http://localhost:8000}"
+        VITE_TELEMETRY_TOKEN: "${VITE_TELEMETRY_TOKEN:-aegis-dev-telemetry-token}"
+        VITE_ADMIN_TOKEN: "${VITE_ADMIN_TOKEN:-aegis-dev-admin-token}"
+    image: aegisgraph/dashboard:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      gateway:
+        condition: service_healthy
+      graph-engine:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 6
+    networks:
+      - aegis
+
+volumes:
+  deployments:
+    name: aegisgraph-deployments
+  graph-data:
+    name: aegisgraph-graph-data
+
+networks:
+  aegis:
+    name: aegisgraph-net
+    driver: bridge

@@ -1,0 +1,182 @@
+name: CI
+
+"on":
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: Contracts (Foundry + Slither)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    env:
+      # CI profile in foundry.toml carries the heavier fuzz/invariant runs.
+      FOUNDRY_PROFILE: ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          # Deliberately unpinned for now: solc is pinned (0.8.39 in
+          # contracts/foundry.toml), but no Foundry release tag has been
+          # verified against this tree, and inventing one (or a dated
+          # nightly) risks a broken pipeline. Pin to a verified stable
+          # release or dated nightly once one is confirmed; until then
+          # CI tracks nightly and a toolchain break shows up here first.
+          version: nightly
+      - name: Show versions
+        run: forge --version && cast --version && anvil --version
+      - name: Install forge-std (vendored locally, gitignored)
+        run: forge install foundry-rs/forge-std@v1.18.0 --no-git
+      # No `forge fmt --check` step: the tree is not fmt-clean under
+      # forge 1.11.0 (checked locally; diffs in src/, test/, script/).
+      # Add the step once the contracts are formatted in one pass.
+      - name: Forge build
+        run: forge build --sizes
+      - name: Forge test (unit + fuzz + invariant, CI profile)
+        run: forge test -vvv
+      - name: Slither static analysis
+        uses: crytic/slither-action@v0.4.1
+        with:
+          target: contracts
+          # Baseline is 37 results, each justified in docs/SLITHER.md,
+          # 0 high-severity, so fail on any high finding.
+          fail-on: high
+          sarif: slither.sarif
+      - name: Upload Slither SARIF
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slither-sarif
+          path: slither.sarif
+          if-no-files-found: ignore
+
+  gateway:
+    name: Gateway (Node 24 + vitest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: gateway/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Build
+        run: npm run build
+      - name: Test (vitest)
+        run: npm exec vitest run
+
+  graph-engine:
+    name: Graph engine (Python 3.12 + pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: graph-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: graph-engine/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest httpx
+      - name: Test (pytest)
+        run: python -m pytest -q
+
+  dashboard:
+    name: Dashboard (Node 24 + Vite + vitest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Build
+        run: npm run build
+        env:
+          VITE_GATEWAY_URL: http://localhost:4021
+          VITE_GRAPH_URL: http://localhost:8000
+      - name: Test (vitest)
+        run: npm exec vitest run
+
+  docker:
+    name: Docker images (build only, no push)
+    runs-on: ubuntu-latest
+    needs: [contracts, gateway, graph-engine, dashboard]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: contracts
+            context: ./contracts
+            build-args: ""
+          - service: gateway
+            context: ./gateway
+            build-args: ""
+          - service: graph-engine
+            context: ./graph-engine
+            build-args: ""
+          - service: dashboard
+            context: ./dashboard
+            # VITE_* are dashboard-only (baked into its browser bundle);
+            # do not pass them to the other images.
+            build-args: |
+              VITE_GATEWAY_URL=http://localhost:4021
+              VITE_GRAPH_URL=http://localhost:8000
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build ${{ matrix.service }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/Dockerfile
+          push: false
+          tags: aegisgraph/${{ matrix.service }}:ci
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          build-args: ${{ matrix.build-args }}
+
+  compose-config:
+    name: Docker Compose config validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose file (defaults, no .env)
+        run: docker compose config --quiet
+      - name: Validate compose file with .env.example copied to .env
+        run: |
+          cp .env.example .env
+          docker compose config --quiet

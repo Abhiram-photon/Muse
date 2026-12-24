@@ -1,0 +1,41 @@
+[profile.default]
+src = "src"
+out = "out"
+test = "test"
+script = "script"
+libs = ["lib"]
+solc = "0.8.39"
+optimizer = true
+# Runs=1 (size-optimized): at 200 runs AllowanceVault was 25,290 bytes,
+# over the EIP-170 24,576-byte limit, so Deploy broadcast failed on Anvil.
+optimizer_runs = 1
+evm_version = "cancun"
+remappings = ["forge-std/=lib/forge-std/src/"]
+# Deploy/Seed scripts read/write deployments/local.json only.
+fs_permissions = [
+    { access = "read-write", path = "./deployments" },
+]
+
+[fuzz]
+runs = 256
+max_test_rejects = 65536
+
+[invariant]
+runs = 64
+depth = 32
+fail_on_revert = false
+call_override = false
+
+# CI profile (FOUNDRY_PROFILE=ci in .github/workflows/ci.yml): heavier
+# fuzz/invariant runs than the local defaults above.
+[profile.ci]
+
+[profile.ci.fuzz]
+runs = 1024
+max_test_rejects = 65536
+
+[profile.ci.invariant]
+runs = 128
+depth = 64
+fail_on_revert = false
+call_override = false
